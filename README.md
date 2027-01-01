@@ -191,6 +191,7 @@ the printed key (AZERTY/QWERTZ friendly).
 | `src/Camera.h`          | Orbit camera |
 | `src/Platform.*`        | Native file dialog, UTF-8 command line (Windows), system locale, debug console |
 | `src/Localization.*`    | i18ncpp setup, locale detection/fallback, `{name}` substitution |
+| `src/PathUtf8.h`        | `std::filesystem::path` → UTF-8 `std::string` (C++20 `char8_t`) |
 | `src/Shader.*`, `src/GLLoader.cpp` | GL helpers |
 | `langs/en.json`         | English source strings (the only committed locale) |
 | `tools/*.py`            | String extraction, locale & CI checks |

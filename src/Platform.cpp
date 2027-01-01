@@ -1,5 +1,6 @@
 #include "Platform.h"
 #include "Localization.h"
+#include "PathUtf8.h"
 
 #include <filesystem>
 #include <string>
@@ -101,7 +102,7 @@ std::string executableDir() {
         if (n < buf.size()) { buf.resize(n); break; }
         buf.resize(buf.size() * 2);
     }
-    return fs::path(std::wstring(buf.begin(), buf.end())).parent_path().u8string();
+    return fbxp::pathToUtf8(fs::path(std::wstring(buf.begin(), buf.end())).parent_path());
 }
 
 void enableDebugConsole() {
@@ -150,11 +151,11 @@ std::string executableDir() {
     _NSGetExecutablePath(nullptr, &size);
     std::vector<char> buf(size + 1, '\0');
     if (_NSGetExecutablePath(buf.data(), &size) == 0)
-        return fs::path(buf.data()).parent_path().u8string();
+        return fbxp::pathToUtf8(fs::path(buf.data()).parent_path());
 #endif
     std::error_code ec;
     const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
-    if (!ec) return exe.parent_path().u8string();
+    if (!ec) return fbxp::pathToUtf8(exe.parent_path());
     return {};
 }
 

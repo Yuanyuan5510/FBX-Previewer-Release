@@ -20,6 +20,7 @@
 #include "Camera.h"
 #include "Localization.h"
 #include "Model.h"
+#include "PathUtf8.h"
 #include "Platform.h"
 #include "Renderer.h"
 #include "TextureLoader.h"
@@ -63,7 +64,7 @@ void setTitle(App& app, const std::string& status) {
 void frameModel(App& app) { app.camera.frame(app.model.center(), app.model.radius()); }
 
 void loadModel(App& app, const std::string& path) {
-    const std::string name = std::filesystem::u8path(path).filename().u8string();
+    const std::string name = fbxp::pathToUtf8(std::filesystem::u8path(path).filename());
     setTitle(app, tr("app.window.loading", {{"name", name}}));
 
     std::string error;
@@ -217,7 +218,7 @@ int fbxPreviewMain(const std::vector<std::string>& args) {
         }
     }
 
-    if (debug) fbxp::enableDebugConsole();
+    if (debug) enableDebugConsole(); // global helper in Platform.h
     const bool langsOk = fbxp::initLocalization(localeOverride, debug);
     if (!langsOk && debug)
         std::fprintf(stderr, "%s\n", tr("app.console.langsMissing").c_str());

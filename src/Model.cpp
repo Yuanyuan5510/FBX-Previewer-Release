@@ -1,5 +1,6 @@
 #include "Model.h"
 #include "Localization.h"
+#include "PathUtf8.h"
 #include "TextureLoader.h"
 
 #include <assimp/GltfMaterial.h>
@@ -74,7 +75,7 @@ std::string toLower(std::string s) {
 }
 
 std::string extLower(const fs::path& p) {
-    std::string e = toLower(p.extension().u8string());
+    std::string e = toLower(fbxp::pathToUtf8(p.extension()));
     return e.empty() ? e : e.substr(1);
 }
 
@@ -160,7 +161,7 @@ public:
         // Same name, different extension (e.g. .tga referenced, .png shipped).
         buildIndex();
         fs::path ref = fs::u8path(reference);
-        auto it = byStem_.find(toLower(ref.stem().u8string()));
+        auto it = byStem_.find(toLower(fbxp::pathToUtf8(ref.stem())));
         if (it == byStem_.end()) return {};
         const std::vector<fs::path>& options = it->second;
         auto best = std::min_element(options.begin(), options.end(), [](const fs::path& a, const fs::path& b) {
@@ -188,7 +189,7 @@ private:
 
         // Search the folders around the model by file name.
         buildIndex();
-        auto it = byName_.find(toLower(ref.filename().u8string()));
+        auto it = byName_.find(toLower(fbxp::pathToUtf8(ref.filename())));
         return it != byName_.end() ? it->second : fs::path();
     }
 
@@ -209,8 +210,8 @@ private:
             if (!it->is_regular_file(ec2)) continue;
             const fs::path& p = it->path();
             if (!isImageExt(extLower(p))) continue;
-            byName_.emplace(toLower(p.filename().u8string()), p); // first (closest) wins
-            byStem_[toLower(p.stem().u8string())].push_back(p);
+            byName_.emplace(toLower(fbxp::pathToUtf8(p.filename())), p); // first (closest) wins
+            byStem_[toLower(fbxp::pathToUtf8(p.stem()))].push_back(p);
         }
     }
 
@@ -304,7 +305,7 @@ bool looksLikeNormalMap(const DecodedImage& img, const std::string& reference) {
     if (img.channels == 2) return true;
     const glm::vec3 a = img.averageColor;
     if (a.b > 0.7f && std::abs(a.r - 0.5f) < 0.15f && std::abs(a.g - 0.5f) < 0.15f) return true;
-    const std::string name = toLower(fs::u8path(reference).filename().u8string());
+    const std::string name = toLower(fbxp::pathToUtf8(fs::u8path(reference).filename()));
     return name.find("norm") != std::string::npos || name.find("nrm") != std::string::npos;
 }
 
@@ -361,7 +362,7 @@ bool Model::load(const std::string& pathUtf8, std::string& error) {
     }
 
     info_ = {};
-    info_.fileName = modelPath.filename().u8string();
+    info_.fileName = fbxp::pathToUtf8(modelPath.filename());
     info_.format = toLower(ext);
     for (char& c : info_.format) c = static_cast<char>(c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c);
     std::error_code ec;
@@ -389,7 +390,7 @@ bool Model::load(const std::string& pathUtf8, std::string& error) {
             key = "embedded:" + std::to_string(reinterpret_cast<uintptr_t>(embedded));
         } else {
             file = resolver.resolve(ref.path, substituted);
-            key = file.empty() ? "missing:" + ref.path : "file:" + toLower(file.lexically_normal().u8string());
+            key = file.empty() ? "missing:" + ref.path : "file:" + toLower(fbxp::pathToUtf8(file.lexically_normal()));
         }
         auto it = sourceIndex.find(key);
         int src;
@@ -560,7 +561,7 @@ bool Model::load(const std::string& pathUtf8, std::string& error) {
             continue;
         }
         const DecodedImage& img = jobs[s.job].result;
-        rep.resolved = s.embedded ? fbxp::tr("app.note.embedded") : s.file.u8string();
+        rep.resolved = s.embedded ? fbxp::tr("app.note.embedded") : fbxp::pathToUtf8(s.file);
         rep.substituted = s.substituted;
         if (!img.ok) {
             rep.missing = true;
