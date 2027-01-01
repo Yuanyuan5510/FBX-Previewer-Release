@@ -38,6 +38,10 @@
 
 using fbxp::tr;
 
+// Only 64-bit binaries are supported (x86-64 on Windows/Linux, arm64 on
+// macOS). A 32-bit build fails here instead of shipping a broken viewer.
+static_assert(sizeof(void*) == 8, "FBX Preview only supports 64-bit builds");
+
 namespace {
 
 struct App {
@@ -237,13 +241,57 @@ int fbxPreviewMain(const std::vector<std::string>& args) {
     }
 
     if (debug) enableDebugConsole(); // global helper in Platform.h
+
+    const std::string title = "FBX Preview";
+    // Fatal startup failure: a GUI build has no console, so tell the user with
+    // a native dialog and leave without opening a window.
+    const auto fatal = [&title](const std::string& message) {
+        std::fprintf(stderr, "%s\n", message.c_str());
+        std::fflush(stderr);
+        showErrorDialog(title, message);
+    };
+
+    // --- Preflight: damaged executable, missing language packs, missing fonts.
+    std::string detail;
+    if (!checkExecutableIntegrity(detail)) {
+        fatal(fbxp::trOrEnglish(
+            "app.error.executable",
+            "FBX Preview cannot start.\n\nThe program file is damaged or incomplete.\n\n{detail}\n\nDownload and extract the release package again.",
+            {{"detail", detail}}));
+        return 1;
+    }
+    if (!decodeImageMemory(fbxp::kIconPng, fbxp::kIconPngSize).ok) {
+        fatal(fbxp::trOrEnglish(
+            "app.error.executable",
+            "FBX Preview cannot start.\n\nThe program file is damaged or incomplete.\n\n{detail}\n\nDownload and extract the release package again.",
+            {{"detail", "the embedded icon resource is unreadable"}}));
+        return 1;
+    }
+
     const bool langsOk = fbxp::initLocalization(localeOverride, debug);
-    if (!langsOk && debug)
-        std::fprintf(stderr, "%s\n", tr("app.console.langsMissing").c_str());
+    if (!langsOk) {
+        std::string where = "langs/en.json";
+        const std::string exeDir = executableDir();
+        if (!exeDir.empty())
+            where = fbxp::pathToUtf8(std::filesystem::u8path(exeDir) / "langs" / "en.json");
+        fatal(fbxp::trOrEnglish(
+            "app.error.langsMissing",
+            "FBX Preview cannot start.\n\nThe language files are missing or unreadable.\n\n{detail}\n\nDownload and extract the release package again.",
+            {{"detail", where}}));
+        return 1;
+    }
+
+    const std::string fontProblem = bundledFontProblem();
+    if (!fontProblem.empty()) {
+        fatal(fbxp::trOrEnglish(
+            "app.error.fontsMissing",
+            "FBX Preview cannot start.\n\nThe UI font files are missing or unreadable.\n\n{detail}\n\nDownload and extract the release package again.",
+            {{"detail", fontProblem}}));
+        return 1;
+    }
+
     if (!errorKey.empty()) {
-        std::fprintf(stderr, "%s\n%s\n",
-                     tr(errorKey.c_str(), {{"option", errorOption}}).c_str(),
-                     tr("app.cli.usage").c_str());
+        fatal(tr(errorKey.c_str(), {{"option", errorOption}}) + "\n\n" + tr("app.cli.usage"));
         return 1;
     }
     if (help) {
@@ -253,7 +301,7 @@ int fbxPreviewMain(const std::vector<std::string>& args) {
 
     glfwSetErrorCallback(onGlfwError);
     if (!glfwInit()) {
-        std::fprintf(stderr, "%s\n", tr("app.console.glInitFailed").c_str());
+        fatal(tr("app.console.glInitFailed"));
         return 1;
     }
 
@@ -269,6 +317,9 @@ int fbxPreviewMain(const std::vector<std::string>& args) {
     app.window = glfwCreateWindow(1400, 860, tr("app.title").c_str(), nullptr, nullptr);
     if (!app.window) {
         glfwTerminate();
+        fatal(fbxp::trOrEnglish(
+            "app.error.window",
+            "FBX Preview cannot start.\n\nCreating an OpenGL 3.3 window failed.\nThe program file may be damaged, or the graphics driver does not support OpenGL 3.3."));
         return 1;
     }
     setWindowIcon(app.window);
@@ -276,16 +327,16 @@ int fbxPreviewMain(const std::vector<std::string>& args) {
     glfwSwapInterval(1);
 
     if (!gladLoadGL(glfwGetProcAddress)) {
-        std::fprintf(stderr, "%s\n", tr("app.console.glLoaderFailed").c_str());
         glfwTerminate();
+        fatal(tr("app.console.glLoaderFailed"));
         return 1;
     }
     initTextureCaps();
 
     std::string error;
     if (!app.renderer.init(error)) {
-        std::fprintf(stderr, "%s\n", tr("app.console.rendererInitFailed", {{"error", error}}).c_str());
         glfwTerminate();
+        fatal(tr("app.console.rendererInitFailed", {{"error", error}}));
         return 1;
     }
 
@@ -296,7 +347,16 @@ int fbxPreviewMain(const std::vector<std::string>& args) {
     glfwSetKeyCallback(app.window, onKey);
     glfwSetDropCallback(app.window, onDrop);
     glfwSetWindowRefreshCallback(app.window, onRefresh);
-    uiInit(app.window); // after our callbacks, so ImGui chains to them
+    if (!uiInit(app.window)) { // after our callbacks, so ImGui chains to them
+        app.renderer.shutdown();
+        glfwDestroyWindow(app.window);
+        glfwTerminate();
+        fatal(fbxp::trOrEnglish(
+            "app.error.fontsMissing",
+            "FBX Preview cannot start.\n\nThe UI font files are missing or unreadable.\n\n{detail}\n\nDownload and extract the release package again.",
+            {{"detail", "the bundled font files could not be loaded"}}));
+        return 1;
+    }
 
     if (!modelPath.empty()) app.pendingLoad = modelPath;
 

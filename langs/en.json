@@ -12,7 +12,6 @@
       "glInitFailed": "Failed to initialize GLFW",
       "glLoaderFailed": "Failed to load OpenGL functions",
       "rendererInitFailed": "Renderer init failed:\n{error}",
-      "langsMissing": "Localization files not found near the executable",
       "localeDetected": "System locale {system}, using {locale}"
     },
     "cli": {
@@ -121,7 +120,11 @@
       "unknownImport": "Unknown import error",
       "noMeshGeometry": "The file contains no mesh geometry",
       "pointsLines": "The file only contains points/lines (point clouds are not displayed yet)",
-      "noPolygons": "No polygon meshes are referenced by the scene"
+      "noPolygons": "No polygon meshes are referenced by the scene",
+      "executable": "FBX Preview cannot start.\n\nThe program file is damaged or incomplete.\n\n{detail}\n\nDownload and extract the release package again.",
+      "langsMissing": "FBX Preview cannot start.\n\nThe language files are missing or unreadable.\n\n{detail}\n\nDownload and extract the release package again.",
+      "fontsMissing": "FBX Preview cannot start.\n\nThe UI font files are missing or unreadable.\n\n{detail}\n\nDownload and extract the release package again.",
+      "window": "FBX Preview cannot start.\n\nCreating an OpenGL 3.3 window failed.\nThe program file may be damaged, or the graphics driver does not support OpenGL 3.3."
     },
     "note": {
       "opacityIgnored": "opacity 0 ignored",

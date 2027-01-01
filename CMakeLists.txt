@@ -1,6 +1,13 @@
 cmake_minimum_required(VERSION 3.24)
 project(FBXPreview VERSION 0.1.0 LANGUAGES C CXX)
 
+# 64-bit only: the runtime self-check and the bundled fonts assume a 64-bit
+# PE32+/ELF64/Mach-O image, and 32-bit builds exhaust the 2 GB address space on
+# real scenes. Refuse to configure a 32-bit toolchain early.
+if(CMAKE_SIZEOF_VOID_P LESS 8)
+    message(FATAL_ERROR "FBX Preview only supports 64-bit builds (got ${CMAKE_SIZEOF_VOID_P}-byte pointers).")
+endif()
+
 # GeTechG/i18ncpp needs C++20 (std::span, std::format or the {fmt} fallback).
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -151,6 +158,10 @@ if(APPLE)
     set(ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/assets/fbx_preview.icns")
     set_source_files_properties("${ICON_FILE}" PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
     target_sources(fbx_preview PRIVATE "${ICON_FILE}")
+
+    # CFUserNotificationDisplayAlert (showErrorDialog) lives in CoreFoundation.
+    find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
+    target_link_libraries(fbx_preview PRIVATE ${COREFOUNDATION_FRAMEWORK})
 endif()
 
 if(MSVC)
@@ -173,7 +184,8 @@ add_custom_command(TARGET fbx_preview POST_BUILD
     VERBATIM)
 
 # Ship the bundled UI fonts (Font/) next to the executable: the viewer loads
-# only these faces and falls back to the English system font if they are missing.
+# only these faces and refuses to start (with an error dialog) when they are
+# missing or unreadable.
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Font")
     add_custom_command(TARGET fbx_preview POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory

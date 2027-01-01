@@ -42,8 +42,14 @@ exports are mapped; legacy Phong/Lambert materials are converted.
 [CI](#ci)); neither is done locally as part of the release flow. The commands
 below are for local development only.
 
-Requires CMake ≥ 3.24 and a C++20 compiler. MSVC, clang-cl, GCC, Clang and
-AppleClang are supported; the CI matrix builds all of them.
+Requires CMake ≥ 3.24, a C++20 compiler and a **64-bit** target. MSVC,
+clang-cl, GCC, Clang and AppleClang are supported; the CI matrix builds all of
+them. **Only 64-bit is supported**: Windows x64 (MSVC, clang-cl), Linux x86-64
+(GCC, Clang) and macOS arm64 (AppleClang, `.app` bundle). There is no 32-bit
+build — CMake refuses to configure one (`CMAKE_SIZEOF_VOID_P`), `src/main.cpp`
+rejects it with a `static_assert`, and the startup self-check expects a 64-bit
+PE32+/ELF64/Mach-O image. 32-bit would also exhaust the 2 GB user address space
+on real scenes.
 All dependencies (GLFW, GLM, Assimp, Dear ImGui,
 [GeTechG/i18ncpp](https://github.com/GeTechG/i18ncpp)) are fetched on first
 configure; i18ncpp also pulls its `nlohmann/json` submodule
@@ -60,7 +66,7 @@ cmake --build build --config Release --parallel
 Use `Release` (or `RelWithDebInfo`): Assimp in Debug is much slower to import.
 Set `FBXPREVIEW_DEBUG=1` to print the resolved materials to the console.
 On macOS the target is an application bundle (`build/fbx_preview.app`), which
-is where the icon and the copied `langs/` folder live.
+is where the icon and the copied `langs/` and `Font/` folders live.
 
 The executable ships the `langs/` folder next to it. On CI that folder comes
 from the translation artifact; locally only `langs/en.json` exists, so the UI is
@@ -78,6 +84,25 @@ fbx_preview [-debug] [-lang <locale>] [model]
 * **`-lang zh`** / **`-lang zh-Hant`** — override the automatically detected
   system language with a KAERIS language code.
 * **`--help`** — print the usage line.
+
+### Startup checks
+
+Before a window is created the viewer runs a preflight. Any failure shows a
+native error dialog — `MessageBoxW` on Windows, `CFUserNotification` on macOS,
+`zenity`/`kdialog` on Linux, and always a stderr copy — and exits with status 1
+instead of opening a broken UI:
+
+| Check | Dialog key |
+|---|---|
+| Executable image: PE/ELF/Mach-O headers, machine type, and every section/segment inside the file; plus the embedded icon PNG decodes | `app.error.executable` |
+| `langs/en.json` next to the executable exists and loads through i18ncpp | `app.error.langsMissing` |
+| Bundled faces needed for the active locale: the `Font/other/` Latin base and the locale's own face (`zh`, `zh-Hant`, `ja`) exist and are TrueType files | `app.error.fontsMissing` |
+| GLFW init, OpenGL 3.3 window, GL loader, renderer init | `app.console.*`, `app.error.window` |
+
+The dialog text is translated when the language packs loaded, and falls back to
+built-in English when the packs themselves are what is missing
+(`fbxp::trOrEnglish`). `-debug` prints the same message to the console. There
+is no silent fallback to a system font or a missing language.
 
 ## Localization
 
@@ -141,11 +166,11 @@ because ImGui only stores the pointer and reads it when the atlas is built on
 the first frame; a local array there caused missing ASCII glyphs and
 occasional startup crashes.
 
-If no bundled face can be loaded at all (for example `Font/` was not deployed
-next to the executable), the UI falls back to the English system font
-(`segoeui.ttf` on Windows, Arial on macOS, DejaVu Sans on Linux, then ImGui's
-built-in font) and renders Latin text only; non-Latin strings then appear as
-`?`.
+`bundledFontProblem()` checks the required faces before the window opens;
+when they are missing or unreadable (for example `Font/` was not deployed next
+to the executable, or a face is truncated or CFF-only) the viewer shows an error
+dialog and does not start. There is no silent fallback to a system font, and
+`uiInit()` returns failure instead of adding ImGui's built-in Latin font.
 
 ## Application icon
 
@@ -254,10 +279,10 @@ the printed key (AZERTY/QWERTZ friendly).
 | `src/Model.*`           | Import, polygon stats, mesh build/dedup, materials, texture resolution |
 | `src/TextureLoader.*`   | DDS / stb / WIC decoding, parallel decode, GL upload |
 | `src/Renderer.*`        | PBR shader, inspection views, wireframe, alpha sorting, grid |
-| `src/Ui.*`              | Dear ImGui info panel, bundled-font atlas driven by the active locale |
+| `src/Ui.*`              | Dear ImGui info panel, bundled-font preflight and atlas driven by the active locale |
 | `Font/`                 | Bundled UI fonts per language (`zh`, `zh-Hant`, `ja`, `other`) |
 | `src/Camera.h`          | Orbit camera |
-| `src/Platform.*`        | Native file dialog, UTF-8 command line (Windows), system locale, debug console |
+| `src/Platform.*`        | Native file dialog, UTF-8 command line (Windows), system locale, debug console, startup error dialog, executable self-check |
 | `src/Localization.*`    | i18ncpp setup, locale detection/fallback, `{name}` substitution |
 | `src/PathUtf8.h`        | `std::filesystem::path` → UTF-8 `std::string` (C++20 `char8_t`) |
 | `src/IconData.h`        | Embedded 128 px PNG for the runtime window icon (generated) |

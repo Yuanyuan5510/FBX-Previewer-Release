@@ -11,8 +11,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -71,10 +71,9 @@ std::string fileNameOf(const std::string& path) {
 //
 // Font/other (Inter) is the Latin/Cyrillic base face for every locale; the
 // active locale's CJK face is merged on top so its glyphs fill the gaps. No
-// system font is scanned for
-// CJK coverage. Only when no bundled face can be loaded at all (Font/ missing
-// or unreadable) does the UI fall back to an English system font, accepting
-// that non-Latin text then renders as '?'. Bundled files are TrueType
+// system font is scanned for CJK coverage, and there is no silent fallback:
+// bundledFontProblem() validates the required faces before the window opens,
+// and uiInit() refuses to run without them. Bundled files are TrueType
 // outlines (.ttf/.ttc); stb_truetype cannot parse CFF-only .otf faces.
 
 std::filesystem::path findFontDir() {
@@ -159,27 +158,36 @@ std::vector<std::string> bundledFontCandidates() {
     return out;
 }
 
-// Last-resort Latin-only system font, used only when no bundled font loads.
-// "English system font" means the OS default Latin UI face (%WINDIR%\Fonts\segoeui.ttf).
-std::vector<std::string> englishSystemFontCandidates() {
-    std::vector<std::string> out;
-#ifdef _WIN32
-    std::string root = "C:\\Windows\\Fonts\\";
-    if (const char* windir = std::getenv("WINDIR")) {
-        const std::string w = windir;
-        if (std::all_of(w.begin(), w.end(), [](unsigned char ch) { return ch < 0x80; }))
-            root = w + "\\Fonts\\";
-    }
-    out.push_back(root + "segoeui.ttf");
-    out.push_back(root + "arial.ttf");
-#elif defined(__APPLE__)
-    out.push_back("/System/Library/Fonts/Supplemental/Arial.ttf");
-    out.push_back("/System/Library/Fonts/Helvetica.ttc");
-#else
-    out.push_back("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
-    out.push_back("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf");
-#endif
-    return out;
+// Quick sanity check of a font file without building an ImGui atlas: read the
+// sfnt header (stb_truetype needs TrueType outlines; OTTO/CFF is unreadable).
+bool fontFileProblem(const std::string& path, std::string& why) {
+    std::error_code ec;
+    const std::uintmax_t size = std::filesystem::file_size(std::filesystem::u8path(path), ec);
+    if (ec) { why = "cannot read the file"; return true; }
+    if (size < 12) { why = "file is empty or truncated"; return true; }
+    std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
+    unsigned char head[4] = {0, 0, 0, 0};
+    if (!in || !in.read(reinterpret_cast<char*>(head), 4)) { why = "cannot read the file"; return true; }
+    const bool ttf = head[0] == 0x00 && head[1] == 0x01 && head[2] == 0x00 && head[3] == 0x00;
+    const bool trueTag = head[0] == 't' && head[1] == 'r' && head[2] == 'u' && head[3] == 'e';
+    const bool collection = head[0] == 't' && head[1] == 't' && head[2] == 'c' && head[3] == 'f';
+    if (ttf || trueTag || collection) return false;
+    if (head[0] == 'O' && head[1] == 'T' && head[2] == 'T' && head[3] == 'O')
+        why = "CFF/OpenType outlines are not supported, use a TrueType .ttf";
+    else
+        why = "not a font file (unexpected header)";
+    return true;
+}
+
+// Faces required for a Font/ subfolder: upright candidates, falling back to
+// every font file in it when only slanted faces exist.
+std::vector<std::string> facesInGroup(const std::filesystem::path& root, const std::string& group) {
+    std::vector<std::string> all;
+    appendFontsFromDir(root / group, all);
+    std::vector<std::string> upright;
+    for (const std::string& font : all)
+        if (!isSlantedFont(font)) upright.push_back(font);
+    return upright.empty() ? all : upright;
 }
 
 // Add every codepoint used by a language file, including JSON \uXXXX escapes.
@@ -481,7 +489,26 @@ void drawView(UiState& state, ViewSettings& settings) {
 
 } // namespace
 
-void uiInit(GLFWwindow* window) {
+std::string bundledFontProblem() {
+    namespace fs = std::filesystem;
+    const fs::path root = findFontDir();
+    if (root.empty()) return "Font/ folder was not found next to the executable";
+    const std::string group = bundledFontGroup(fbxp::activeLocale());
+    const auto checkGroup = [&](const std::string& name) -> std::string {
+        const std::vector<std::string> faces = facesInGroup(root, name);
+        if (faces.empty()) return "Font/" + name + "/: no .ttf font file";
+        std::string why;
+        for (const std::string& face : faces)
+            if (!fontFileProblem(face, why)) return {};
+        return "Font/" + name + "/" + fileNameOf(faces.front()) + ": " + why;
+    };
+    std::string problem = checkGroup("other");
+    if (!problem.empty()) return problem;
+    if (group != "other") problem = checkGroup(group);
+    return problem;
+}
+
+bool uiInit(GLFWwindow* window) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -502,7 +529,6 @@ void uiInit(GLFWwindow* window) {
     style.ScaleAllSizes(g_scale);
 
     const float fontSize = 15.0f * g_scale;
-    std::error_code ec;
 
     // Glyph set: every codepoint used by the shipped language packs, plus
     // Cyrillic and common Chinese characters as a safety net for user-supplied
@@ -532,21 +558,15 @@ void uiInit(GLFWwindow* window) {
     }
 
     if (bundled == 0) {
-        // No bundled face could be loaded (Font/ missing or corrupt): fall back
-        // to the English system font, Latin glyphs only.
-        for (const std::string& font : englishSystemFontCandidates()) {
-            if (!std::filesystem::exists(std::filesystem::u8path(font), ec)) continue;
-            if (io.Fonts->AddFontFromFileTTF(font.c_str(), fontSize)) break;
-        }
-        if (io.Fonts->Fonts.empty()) {
-            ImFontConfig cfg;
-            cfg.SizePixels = 13.0f * g_scale;
-            io.Fonts->AddFontDefault(&cfg);
-        }
+        // Never fall back to a system font: the caller reports the failure and
+        // exits instead of opening a window full of '?' placeholders.
+        ImGui::DestroyContext();
+        return false;
     }
 
     ImGui_ImplGlfw_InitForOpenGL(window, true); // chains to the callbacks installed before
     ImGui_ImplOpenGL3_Init("#version 330 core");
+    return true;
 }
 
 void uiShutdown() {

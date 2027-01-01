@@ -24,3 +24,14 @@ std::string executableDir();
 // Attach (or allocate) a console for -debug. No-op on non-Windows platforms,
 // where a terminal is never spawned by the application itself.
 void enableDebugConsole();
+
+// Show a blocking native error dialog. Used for fatal startup failures before
+// any window exists (GUI builds have no console, so stderr alone is invisible).
+void showErrorDialog(const std::string& title, const std::string& message);
+
+// Verify that the executable on disk is complete: PE/ELF/Mach-O headers and
+// every section/segment must lie inside the file and match the running
+// architecture. Returns false with a short reason in `detail` when the
+// executable looks damaged or truncated. Succeeds when the path cannot be
+// determined at all.
+bool checkExecutableIntegrity(std::string& detail);

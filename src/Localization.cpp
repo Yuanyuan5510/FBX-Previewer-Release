@@ -183,6 +183,13 @@ std::string tr(const char* key, const TrParams& params) {
     return applyParams(text, params);
 }
 
+std::string trOrEnglish(const char* key, const char* english, const TrParams& params) {
+    std::string text = g_i18n.tr(key);
+    if (text.empty() || text == key) text = english ? english : key;
+    if (params.empty()) return text;
+    return applyParams(text, params);
+}
+
 const std::string& activeLocale() { return g_activeLocale; }
 const std::string& systemLocaleName() { return g_systemLocale; }
 

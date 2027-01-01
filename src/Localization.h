@@ -15,6 +15,11 @@ bool initLocalization(const std::string& localeOverride = {}, bool debug = false
 // {name} placeholders used by the viewer.
 std::string tr(const char* key, const TrParams& params = {});
 
+// Like tr(), but uses `english` (with the same {name} substitution) when the
+// key cannot be resolved. Startup error dialogs need this: when the language
+// packs are what failed to load, tr() can only echo the key.
+std::string trOrEnglish(const char* key, const char* english, const TrParams& params = {});
+
 // Locale actually selected by initLocalization ("en" on failure).
 const std::string& activeLocale();
 
