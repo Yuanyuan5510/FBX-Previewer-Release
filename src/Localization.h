@@ -1,0 +1,24 @@
+#pragma once
+#include <string>
+#include <unordered_map>
+
+namespace fbxp {
+
+using TrParams = std::unordered_map<std::string, std::string>;
+
+// Load every langs/<locale>.json through GeTechG/i18ncpp, then pick the chain
+// matching the system locale (or `localeOverride`, e.g. from -lang). English is
+// always loaded as the fallback. Returns false when no langs folder was found.
+bool initLocalization(const std::string& localeOverride = {}, bool debug = false);
+
+// Resolve a key such as "app.ui.polygons" with i18ncpp and substitute the
+// {name} placeholders used by the viewer.
+std::string tr(const char* key, const TrParams& params = {});
+
+// Locale actually selected by initLocalization ("en" on failure).
+const std::string& activeLocale();
+
+// Language reported by the OS, before normalization (diagnostics only).
+const std::string& systemLocaleName();
+
+} // namespace fbxp

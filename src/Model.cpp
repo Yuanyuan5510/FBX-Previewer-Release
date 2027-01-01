@@ -1,4 +1,5 @@
 #include "Model.h"
+#include "Localization.h"
 #include "TextureLoader.h"
 
 #include <assimp/GltfMaterial.h>
@@ -24,10 +25,12 @@
 
 namespace fs = std::filesystem;
 
-const char* texSlotName(int slot) {
-    static const char* names[SlotCount] = {"Base color", "Metallic", "Roughness", "Normal",
-                                           "Occlusion",  "Emissive", "Opacity"};
-    return slot >= 0 && slot < SlotCount ? names[slot] : "?";
+std::string texSlotName(int slot) {
+    static const char* keys[SlotCount] = {"app.slot.baseColor", "app.slot.metallic",
+                                          "app.slot.roughness", "app.slot.normal",
+                                          "app.slot.occlusion", "app.slot.emissive",
+                                          "app.slot.opacity"};
+    return slot >= 0 && slot < SlotCount ? fbxp::tr(keys[slot]) : fbxp::tr("app.slot.unknown");
 }
 
 const std::vector<std::string>& supportedModelExtensions() {
@@ -321,11 +324,11 @@ bool Model::load(const std::string& pathUtf8, std::string& error) {
     const aiScene* scene = importer.ReadFile(pathUtf8, 0);
     if (!scene || !scene->mRootNode) {
         error = importer.GetErrorString();
-        if (error.empty()) error = "Unknown import error";
+        if (error.empty()) error = fbxp::tr("app.error.unknownImport");
         return false;
     }
     if (scene->mNumMeshes == 0) {
-        error = "The file contains no mesh geometry";
+        error = fbxp::tr("app.error.noMeshGeometry");
         return false;
     }
 
@@ -434,7 +437,7 @@ bool Model::load(const std::string& pathUtf8, std::string& error) {
         float value = 0.0f;
         if (!isGltf && src->Get(AI_MATKEY_OPACITY, value) == AI_SUCCESS) {
             if (value > 0.001f) M.baseColor.a = std::min(value, 1.0f);
-            else M.report[SlotOpacity].note = "opacity 0 ignored";
+            else M.report[SlotOpacity].note = fbxp::tr("app.note.opacityIgnored");
         }
 
         const bool hasMetalFactor = src->Get(AI_MATKEY_METALLIC_FACTOR, value) == AI_SUCCESS;
@@ -492,17 +495,18 @@ bool Model::load(const std::string& pathUtf8, std::string& error) {
         if (findTexture(src, {aiTextureType_OPACITY}, ref)) {
             if (!basePath.empty() && ref.path == basePath) {
                 M.report[SlotOpacity].reference = ref.path;
-                M.report[SlotOpacity].note = "uses base color alpha";
-                M.report[SlotOpacity].resolved = "(base color)";
+                M.report[SlotOpacity].note = fbxp::tr("app.note.usesBaseAlpha");
+                M.report[SlotOpacity].resolved = fbxp::tr("app.note.baseColor");
                 M.useBaseTextureAlpha = true; // alpha mode refined after decoding
             } else {
                 requestTexture(i, SlotOpacity, ref, false);
             }
         }
 
-        if (M.unlit) M.shading = "Unlit";
-        else if (hasMetalFactor || M.report[SlotMetallic].reference.size() || isGltf) M.shading = "PBR metal/rough";
-        else M.shading = "Phong/Lambert (converted to PBR)";
+        if (M.unlit) M.shading = fbxp::tr("app.material.unlit");
+        else if (hasMetalFactor || M.report[SlotMetallic].reference.size() || isGltf)
+            M.shading = fbxp::tr("app.material.pbr");
+        else M.shading = fbxp::tr("app.material.phong");
         M.useVertexColor = isGltf || ext == "ply" || ext == "off" || ext == "obj";
     }
 
@@ -551,12 +555,12 @@ bool Model::load(const std::string& pathUtf8, std::string& error) {
 
         if (!s.found) {
             rep.missing = true;
-            rep.note = "file not found";
+            rep.note = fbxp::tr("app.note.fileNotFound");
             missing.insert(s.reference);
             continue;
         }
         const DecodedImage& img = jobs[s.job].result;
-        rep.resolved = s.embedded ? "embedded" : s.file.u8string();
+        rep.resolved = s.embedded ? fbxp::tr("app.note.embedded") : s.file.u8string();
         rep.substituted = s.substituted;
         if (!img.ok) {
             rep.missing = true;
@@ -569,7 +573,7 @@ bool Model::load(const std::string& pathUtf8, std::string& error) {
         rep.height = img.height;
 
         if (req.slot == SlotNormal && heightAsNormal[req.material] && !looksLikeNormalMap(img, s.reference)) {
-            rep.note = "height/bump map (not displayed)";
+            rep.note = fbxp::tr("app.note.heightBump");
             continue;
         }
 
@@ -629,7 +633,7 @@ bool Model::load(const std::string& pathUtf8, std::string& error) {
                         M.metallic, M.roughness, M.emissive.r, M.emissive.g, M.emissive.b, static_cast<int>(M.alphaMode));
             for (int s = 0; s < SlotCount; ++s)
                 if (!M.report[s].reference.empty())
-                    std::printf("    %-10s %s -> %s %s\n", texSlotName(s), M.report[s].reference.c_str(),
+                    std::printf("    %-10s %s -> %s %s\n", texSlotName(s).c_str(), M.report[s].reference.c_str(),
                                 M.tex[s].texture ? "OK" : "not bound", M.report[s].note.c_str());
         }
     }
@@ -811,8 +815,8 @@ bool Model::load(const std::string& pathUtf8, std::string& error) {
     Walker{meshRemap, meshes_, instances_}.walk(scene->mRootNode, glm::mat4(1.0f));
 
     if (instances_.empty()) {
-        error = info_.totals.linesPoints ? "The file only contains points/lines (point clouds are not displayed yet)"
-                                         : "No polygon meshes are referenced by the scene";
+        error = info_.totals.linesPoints ? fbxp::tr("app.error.pointsLines")
+                                         : fbxp::tr("app.error.noPolygons");
         release();
         return false;
     }

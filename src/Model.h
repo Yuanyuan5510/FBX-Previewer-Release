@@ -17,7 +17,7 @@ enum TexSlot : int {
     SlotOpacity,
     SlotCount
 };
-const char* texSlotName(int slot);
+std::string texSlotName(int slot);
 
 struct TextureBinding {
     GLuint texture = 0;

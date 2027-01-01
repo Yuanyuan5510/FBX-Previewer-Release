@@ -7,7 +7,7 @@
 enum class ShadingView : int {
     Lit, Clay, BaseColor, Metallic, Roughness, Normals, Occlusion, Emissive, UVs, VertexColor, Count
 };
-const char* shadingViewName(ShadingView v);
+std::string shadingViewName(ShadingView v);
 
 enum class WireMode : int { Off, Overlay, Only };
 

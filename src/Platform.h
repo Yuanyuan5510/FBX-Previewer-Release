@@ -10,5 +10,17 @@ struct GLFWwindow;
 std::optional<std::string> openModelFileDialog(GLFWwindow* owner, const std::vector<std::string>& extensions);
 
 // Command-line arguments as UTF-8 (on Windows argv is in the ANSI code page,
-// which breaks paths with non-ASCII characters).
+// which breaks paths with non-ASCII characters). The Windows implementation
+// uses GetCommandLineW, so argc/argv may be 0/nullptr (WinMain has no UTF-8 argv).
 std::vector<std::string> commandLineArgsUtf8(int argc, char** argv);
+
+// OS language as a locale-ish string ("zh-CN" on Windows, "zh_CN.UTF-8" on Linux).
+// Empty when it cannot be determined.
+std::string systemLocale();
+
+// Directory containing the running executable, UTF-8 (empty when unknown).
+std::string executableDir();
+
+// Attach (or allocate) a console for -debug. No-op on non-Windows platforms,
+// where a terminal is never spawned by the application itself.
+void enableDebugConsole();

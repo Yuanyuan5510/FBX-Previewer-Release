@@ -3,3 +3,19 @@ out/
 .vs/
 *.user
 .vscode/
+__pycache__/
+*.pyc
+
+# Local WorkBuddy workspace data (project logs), not part of the source tree
+.workbuddy/
+
+# Only the English source file is committed; KAERIS generates the other
+# langs/*.json files on the CI translate job and passes them on as an artifact.
+/langs/*.json
+!/langs/en.json
+
+# KAERIS CLI state / reports (CI-only)
+kaeris.lock
+kaeris-tm.json
+kaeris-receipt.json
+verify.json

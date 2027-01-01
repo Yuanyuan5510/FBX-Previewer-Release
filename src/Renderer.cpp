@@ -1,4 +1,5 @@
 #include "Renderer.h"
+#include "Localization.h"
 #include "Shader.h"
 
 #include <glm/gtc/type_ptr.hpp>
@@ -7,11 +8,14 @@
 #include <utility>
 #include <vector>
 
-const char* shadingViewName(ShadingView v) {
-    static const char* names[] = {"Lit (PBR)", "Clay",      "Base color", "Metallic", "Roughness",
-                                  "Normals",   "Occlusion", "Emissive",   "UV checker", "Vertex color"};
-    int i = static_cast<int>(v);
-    return i >= 0 && i < static_cast<int>(ShadingView::Count) ? names[i] : "?";
+std::string shadingViewName(ShadingView v) {
+    static const char* keys[] = {"app.shading.lit",       "app.shading.clay",
+                                 "app.shading.baseColor", "app.shading.metallic",
+                                 "app.shading.roughness", "app.shading.normals",
+                                 "app.shading.occlusion", "app.shading.emissive",
+                                 "app.shading.uvs",       "app.shading.vertexColor"};
+    const int i = static_cast<int>(v);
+    return fbxp::tr(i >= 0 && i < static_cast<int>(ShadingView::Count) ? keys[i] : "app.shading.unknown");
 }
 
 namespace {

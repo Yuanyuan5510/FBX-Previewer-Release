@@ -1,0 +1,166 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # The only committed language file; KAERIS generates the rest on CI.
+  KAERIS_SOURCE: langs/en.json
+  # Valid KAERIS codes (`kaeris languages`): zh = Simplified, zh-Hant = Traditional.
+  # 7 targets stays inside the free 8-languages-per-run demo limit, so PRs from
+  # forks (where secrets are unavailable) can still translate.
+  KAERIS_LANGS: zh,zh-Hant,ja,de,fr,es,ru
+
+jobs:
+  # 1) Static checks only - no compiler, no translation, no secrets.
+  check:
+    name: Check sources
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate locale JSONs, source keys and workflows
+        run: python tools/check_locales.py
+
+      - name: Verify extracted string keys
+        run: python tools/extract_strings.py --check
+
+      - name: Locale validator self-test
+        run: python tools/check_locales.py --self-test
+
+  # 2) Build stage, phase 1: translation. This is the ONLY place where new
+  #    language files are produced. The API key lives in the repository secret
+  #    KAERIS (Settings -> Secrets and variables -> Actions).
+  translate:
+    name: Translate (KAERIS)
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install KAERIS CLI
+        run: pip install "kaeris>=0.2.12"
+
+      - name: Generate translations with KAERIS
+        env:
+          KAERIS_API_KEY: ${{ secrets.KAERIS }}
+        run: |
+          kaeris translate "$KAERIS_SOURCE" \
+            --langs "$KAERIS_LANGS" \
+            --out langs \
+            --source-lang en \
+            --keep 'FBX,fbx_preview,ImGui,GLTF,PBR,UV' \
+            --context 'a desktop 3D model viewer with polygon statistics and material inspection' \
+            --tone neutral \
+            --receipt kaeris-receipt.json
+
+      - name: KAERIS QA check (offline, no key)
+        run: kaeris check --source "$KAERIS_SOURCE" --langs "$KAERIS_LANGS" --ci
+
+      - name: Validate generated JSONs with the project checker
+        run: python tools/check_locales.py
+
+      # Artifact is the hand-off to the next job; nothing is committed back.
+      - name: Upload locales artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: locales
+          path: langs/
+          if-no-files-found: error
+          retention-days: 7
+
+  # 3) Build stage, phase 2: compile on every platform / compiler.
+  build:
+    name: ${{ matrix.name }}
+    needs: translate
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental || false }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-msvc
+            os: windows-2022
+            generator: Visual Studio 17 2022
+            cmake_args: -A x64
+            exe: build/Release/fbx_preview.exe
+            langs: build/Release/langs
+          - name: windows-clang-cl
+            os: windows-2022
+            generator: Visual Studio 17 2022
+            cmake_args: -A x64 -T ClangCL
+            exe: build/Release/fbx_preview.exe
+            langs: build/Release/langs
+            experimental: true
+          - name: ubuntu-gcc
+            os: ubuntu-22.04
+            generator: Ninja
+            cmake_args: -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+            exe: build/fbx_preview
+            langs: build/langs
+          - name: ubuntu-clang
+            os: ubuntu-22.04
+            generator: Ninja
+            cmake_args: -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+            exe: build/fbx_preview
+            langs: build/langs
+          - name: macos-appleclang
+            os: macos-14
+            generator: Ninja
+            cmake_args: ""
+            exe: build/fbx_preview
+            langs: build/langs
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Receive langs/*.json from the translate job (en.json included).
+      - name: Download generated locales
+        uses: actions/download-artifact@v4
+        with:
+          name: locales
+          path: langs
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build clang \
+            libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libgl1-mesa-dev libudev-dev
+
+      - name: Install macOS build dependencies
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Configure CMake
+        run: >
+          cmake -S . -B build -G "${{ matrix.generator }}"
+          -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake_args }}
+
+      - name: Build Release
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Upload executable and languages
+        uses: actions/upload-artifact@v4
+        with:
+          name: FBXPreview-${{ matrix.name }}
+          path: |
+            ${{ matrix.exe }}
+            ${{ matrix.langs }}

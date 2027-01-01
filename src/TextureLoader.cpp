@@ -1,4 +1,5 @@
 #include "TextureLoader.h"
+#include "Localization.h"
 
 #include <algorithm>
 #include <atomic>
@@ -139,7 +140,7 @@ unsigned char extract(uint32_t px, uint32_t mask) {
 
 DecodedImage decodeDds(const unsigned char* data, size_t size) {
     DecodedImage img;
-    if (size < 128) { img.error = "truncated DDS"; return img; }
+    if (size < 128) { img.error = fbxp::tr("app.texture.truncatedDds"); return img; }
     const unsigned char* h = data + 4;
     const uint32_t height = rd32(h + 8), width = rd32(h + 12);
     uint32_t mipCount = std::max<uint32_t>(1, rd32(h + 24));
@@ -154,7 +155,7 @@ DecodedImage decodeDds(const unsigned char* data, size_t size) {
     bool bgra = false;   // uncompressed DX10 BGRA8
     bool rgba = false;   // uncompressed DX10 RGBA8
     if ((pfFlags & 0x4) && cc == fourCC('D', 'X', '1', '0')) {
-        if (size < 148) { img.error = "truncated DDS"; return img; }
+        if (size < 148) { img.error = fbxp::tr("app.texture.truncatedDds"); return img; }
         const uint32_t dxgi = rd32(data + 128);
         offset = 148;
         switch (dxgi) {
@@ -167,7 +168,7 @@ DecodedImage decodeDds(const unsigned char* data, size_t size) {
         case 98: case 99: bc = 7; break;
         case 28: case 29: rgba = true; break;
         case 87: case 88: case 91: bgra = true; break;
-        default: img.error = "unsupported DDS DXGI format " + std::to_string(dxgi); return img;
+        default: img.error = fbxp::tr("app.texture.unsupportedDxgi", {{"code", std::to_string(dxgi)}}); return img;
         }
     } else if (pfFlags & 0x4) {
         if (cc == fourCC('D', 'X', 'T', '1')) bc = 1;
@@ -175,7 +176,7 @@ DecodedImage decodeDds(const unsigned char* data, size_t size) {
         else if (cc == fourCC('D', 'X', 'T', '4') || cc == fourCC('D', 'X', 'T', '5')) bc = 3;
         else if (cc == fourCC('A', 'T', 'I', '1') || cc == fourCC('B', 'C', '4', 'U')) bc = 4;
         else if (cc == fourCC('A', 'T', 'I', '2') || cc == fourCC('B', 'C', '5', 'U')) bc = 5;
-        else { img.error = "unsupported DDS FourCC"; return img; }
+        else { img.error = fbxp::tr("app.texture.unsupportedFourCC"); return img; }
     }
 
     if (bc) {
@@ -205,7 +206,7 @@ DecodedImage decodeDds(const unsigned char* data, size_t size) {
             w = std::max(1u, w / 2);
             hh = std::max(1u, hh / 2);
         }
-        if (img.levels.empty()) { img.error = "truncated DDS"; return img; }
+        if (img.levels.empty()) { img.error = fbxp::tr("app.texture.truncatedDds"); return img; }
         if (bc <= 3) analyzeBlocks(img, bc);
         else if (bc == 5) img.averageColor = {0.5f, 0.5f, 1.0f};
         img.ok = true;
@@ -217,7 +218,7 @@ DecodedImage decodeDds(const unsigned char* data, size_t size) {
     if (bpp != 8 && bpp != 16 && bpp != 24 && bpp != 32) { img.error = "unsupported DDS pixel layout"; return img; }
     const size_t bytesPP = bpp / 8;
     const size_t need = size_t(width) * height * bytesPP;
-    if (offset + need > size) { img.error = "truncated DDS"; return img; }
+    if (offset + need > size) { img.error = fbxp::tr("app.texture.truncatedDds"); return img; }
     uint32_t mr = rMask, mg = gMask, mb = bMask, ma = (pfFlags & 0x1) ? aMask : 0;
     if (rgba) { mr = 0xFF; mg = 0xFF00; mb = 0xFF0000; ma = 0xFF000000; }
     if (bgra) { mr = 0xFF0000; mg = 0xFF00; mb = 0xFF; ma = 0xFF000000; }
@@ -233,7 +234,7 @@ DecodedImage decodeDds(const unsigned char* data, size_t size) {
         o[2] = luminance ? o[0] : extract(px, mb);
         o[3] = ma ? extract(px, ma) : 255;
     }
-    img.format = "DDS (uncompressed)";
+    img.format = fbxp::tr("app.texture.uncompressedDds");
     analyzeRgba(img);
     img.ok = true;
     return img;
@@ -291,7 +292,7 @@ DecodedImage decodeWic(const unsigned char* data, size_t size) {
     }
     if (SUCCEEDED(init)) CoUninitialize();
     if (img.ok) analyzeRgba(img);
-    else { img.rgba.clear(); img.error = "unsupported or corrupt image"; }
+    else { img.rgba.clear(); img.error = fbxp::tr("app.texture.unsupportedOrCorrupt"); }
     return img;
 }
 #endif
@@ -334,7 +335,7 @@ const TextureCaps& textureCaps() { return g_caps; }
 DecodedImage decodeImageMemory(const unsigned char* data, size_t size) {
     if (!data || size < 4) {
         DecodedImage img;
-        img.error = "empty image data";
+        img.error = fbxp::tr("app.texture.emptyImageData");
         return img;
     }
     if (!std::memcmp(data, "DDS ", 4)) return decodeDds(data, size);
@@ -354,7 +355,7 @@ DecodedImage decodeImageMemory(const unsigned char* data, size_t size) {
 #ifdef _WIN32
     return decodeWic(data, size);
 #else
-    img.error = "unsupported image format";
+    img.error = fbxp::tr("app.texture.unsupportedImageFormat");
     return img;
 #endif
 }
@@ -363,7 +364,7 @@ DecodedImage decodeImageFile(const fs::path& path) {
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (!in) {
         DecodedImage img;
-        img.error = "cannot open file";
+        img.error = fbxp::tr("app.texture.cannotOpenFile");
         return img;
     }
     std::vector<unsigned char> bytes(static_cast<size_t>(in.tellg()));

@@ -9,11 +9,16 @@
 //   1-9, 0              shading views      W             wireframe off/overlay/only
 //   G                   grid               H             info panel
 //   Esc                 quit
+//
+// Command line: fbx_preview [-debug] [-lang <locale>] [model]
+//   -debug  attach/allocate a console and print diagnostics (Windows GUI build)
+//   -lang   override the automatically detected system language
 
 #include "GL.h"
 #include <GLFW/glfw3.h>
 
 #include "Camera.h"
+#include "Localization.h"
 #include "Model.h"
 #include "Platform.h"
 #include "Renderer.h"
@@ -23,10 +28,15 @@
 #include <cstdio>
 #include <filesystem>
 #include <string>
+#include <vector>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+using fbxp::tr;
 
 namespace {
-
-const char* kAppName = "FBX Preview";
 
 struct App {
     GLFWwindow* window = nullptr;
@@ -45,7 +55,7 @@ struct App {
 };
 
 void setTitle(App& app, const std::string& status) {
-    std::string title = kAppName;
+    std::string title = tr("app.title");
     if (!status.empty()) title += "  -  " + status;
     glfwSetWindowTitle(app.window, title.c_str());
 }
@@ -54,13 +64,14 @@ void frameModel(App& app) { app.camera.frame(app.model.center(), app.model.radiu
 
 void loadModel(App& app, const std::string& path) {
     const std::string name = std::filesystem::u8path(path).filename().u8string();
-    setTitle(app, "loading " + name + "...");
+    setTitle(app, tr("app.window.loading", {{"name", name}}));
 
     std::string error;
     app.settings.selectedInstance = -1;
     if (!app.model.load(path, error)) {
-        std::fprintf(stderr, "Failed to load '%s': %s\n", path.c_str(), error.c_str());
-        setTitle(app, "failed to load " + name + ": " + error);
+        std::fprintf(stderr, "%s\n",
+                     tr("app.console.loadFailed", {{"path", path}, {"error", error}}).c_str());
+        setTitle(app, tr("app.window.loadFailed", {{"name", name}, {"error", error}}));
         return;
     }
     app.camera.resetAngles();
@@ -68,9 +79,18 @@ void loadModel(App& app, const std::string& path) {
 
     const ModelInfo& info = app.model.info();
     setTitle(app, name);
-    std::printf("Loaded %s: %zu polygons (%zu tris, %zu quads, %zu n-gons), %zu verts, %zu textures, %zu missing, %.0f ms\n",
-                name.c_str(), info.totals.polygons(), info.totals.triangles, info.totals.quads, info.totals.ngons,
-                info.totals.vertices, info.textures, info.missingTextures, info.loadMs);
+    char ms[32];
+    std::snprintf(ms, sizeof(ms), "%.0f", info.loadMs);
+    std::printf("%s\n", tr("app.console.loaded",
+                           {{"name", name},
+                            {"polygons", std::to_string(info.totals.polygons())},
+                            {"tris", std::to_string(info.totals.triangles)},
+                            {"quads", std::to_string(info.totals.quads)},
+                            {"ngons", std::to_string(info.totals.ngons)},
+                            {"verts", std::to_string(info.totals.vertices)},
+                            {"textures", std::to_string(info.textures)},
+                            {"missing", std::to_string(info.missingTextures)},
+                            {"ms", ms}}).c_str());
     std::fflush(stdout);
 }
 
@@ -166,13 +186,57 @@ void onDrop(GLFWwindow* window, int count, const char** paths) {
 
 void onRefresh(GLFWwindow* window) { drawFrame(appFrom(window)); } // keeps drawing while resizing
 
-void onGlfwError(int code, const char* description) { std::fprintf(stderr, "GLFW error %d: %s\n", code, description); }
+void onGlfwError(int code, const char* description) {
+    std::fprintf(stderr, "%s\n",
+                 tr("app.console.glError", {{"code", std::to_string(code)},
+                                            {"description", description ? description : ""}}).c_str());
+}
 
-} // namespace
+int fbxPreviewMain(const std::vector<std::string>& args) {
+    // Parse first: -debug must be known before anything writes to stdout/stderr.
+    bool debug = false;
+    bool help = false;
+    std::string localeOverride;
+    std::string modelPath;
+    std::string errorKey;
+    std::string errorOption;
+    for (size_t i = 1; i < args.size(); ++i) {
+        const std::string& a = args[i];
+        if (a == "-debug" || a == "--debug" || a == "/debug") {
+            debug = true;
+        } else if (a == "-lang" || a == "--lang") {
+            if (i + 1 >= args.size()) errorKey = "app.cli.langMissing";
+            else localeOverride = args[++i];
+        } else if (a == "-h" || a == "--help") {
+            help = true;
+        } else if (!a.empty() && a[0] == '-') {
+            errorKey = "app.cli.unknownOption";
+            errorOption = a;
+        } else if (modelPath.empty()) {
+            modelPath = a;
+        }
+    }
 
-int main(int argc, char** argv) {
+    if (debug) fbxp::enableDebugConsole();
+    const bool langsOk = fbxp::initLocalization(localeOverride, debug);
+    if (!langsOk && debug)
+        std::fprintf(stderr, "%s\n", tr("app.console.langsMissing").c_str());
+    if (!errorKey.empty()) {
+        std::fprintf(stderr, "%s\n%s\n",
+                     tr(errorKey.c_str(), {{"option", errorOption}}).c_str(),
+                     tr("app.cli.usage").c_str());
+        return 1;
+    }
+    if (help) {
+        std::printf("%s\n", tr("app.cli.usage").c_str());
+        return 0;
+    }
+
     glfwSetErrorCallback(onGlfwError);
-    if (!glfwInit()) return 1;
+    if (!glfwInit()) {
+        std::fprintf(stderr, "%s\n", tr("app.console.glInitFailed").c_str());
+        return 1;
+    }
 
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
@@ -183,7 +247,7 @@ int main(int argc, char** argv) {
     glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
 
     App app;
-    app.window = glfwCreateWindow(1400, 860, kAppName, nullptr, nullptr);
+    app.window = glfwCreateWindow(1400, 860, tr("app.title").c_str(), nullptr, nullptr);
     if (!app.window) {
         glfwTerminate();
         return 1;
@@ -192,7 +256,7 @@ int main(int argc, char** argv) {
     glfwSwapInterval(1);
 
     if (!gladLoadGL(glfwGetProcAddress)) {
-        std::fprintf(stderr, "Failed to load OpenGL functions\n");
+        std::fprintf(stderr, "%s\n", tr("app.console.glLoaderFailed").c_str());
         glfwTerminate();
         return 1;
     }
@@ -200,7 +264,7 @@ int main(int argc, char** argv) {
 
     std::string error;
     if (!app.renderer.init(error)) {
-        std::fprintf(stderr, "Renderer init failed:\n%s\n", error.c_str());
+        std::fprintf(stderr, "%s\n", tr("app.console.rendererInitFailed", {{"error", error}}).c_str());
         glfwTerminate();
         return 1;
     }
@@ -214,8 +278,7 @@ int main(int argc, char** argv) {
     glfwSetWindowRefreshCallback(app.window, onRefresh);
     uiInit(app.window); // after our callbacks, so ImGui chains to them
 
-    const std::vector<std::string> args = commandLineArgsUtf8(argc, argv);
-    if (args.size() > 1) app.pendingLoad = args[1];
+    if (!modelPath.empty()) app.pendingLoad = modelPath;
 
     // Event-driven loop: after each input, draw a couple of extra frames so
     // ImGui can settle (hover, auto-resize), then sleep until the next event.
@@ -251,3 +314,16 @@ int main(int argc, char** argv) {
     glfwTerminate();
     return 0;
 }
+
+} // namespace
+
+#ifdef _WIN32
+// WIN32 subsystem: no console window on startup. -debug attaches one.
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
+    return fbxPreviewMain(commandLineArgsUtf8(0, nullptr));
+}
+#else
+int main(int argc, char** argv) {
+    return fbxPreviewMain(commandLineArgsUtf8(argc, argv));
+}
+#endif

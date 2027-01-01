@@ -1,7 +1,8 @@
 cmake_minimum_required(VERSION 3.24)
 project(FBXPreview VERSION 0.1.0 LANGUAGES C CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+# GeTechG/i18ncpp needs C++20 (std::span, std::format or the {fmt} fallback).
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -58,10 +59,22 @@ FetchContent_Declare(imgui
     URL https://github.com/ocornut/imgui/archive/refs/tags/v1.91.9.tar.gz
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 
-if(MSVC)
-    add_compile_options(/MP) # parallel compilation for the dependencies too
+# ---------------------------------------------------------------------------
+# GeTechG/i18ncpp (JSON import, key flattening, locale fallback, interpolation).
+# It is C++20 and its nlohmann/json dependency lives in the "json" submodule,
+# which FetchContent must clone explicitly via GIT_SUBMODULES.
+# ---------------------------------------------------------------------------
+FetchContent_Declare(i18ncpp
+    GIT_REPOSITORY https://github.com/GeTechG/i18ncpp.git
+    GIT_TAG c2a1722b84eee113d995e44f9f5576ca232e87d4 # master @ 2026-04-13, v0.4.2
+    GIT_SUBMODULES json)
+
+if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+    add_compile_options(/MP) # cl.exe only; clang-cl does not understand /MP
 endif()
-FetchContent_MakeAvailable(glfw glm assimp imgui)
+FetchContent_MakeAvailable(glfw glm assimp imgui i18ncpp)
+
+message(STATUS "FBX Preview: ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} / ${CMAKE_SYSTEM_NAME}")
 
 add_library(imgui STATIC
     ${imgui_SOURCE_DIR}/imgui.cpp
@@ -77,7 +90,9 @@ target_link_libraries(imgui PUBLIC glfw)
 # ---------------------------------------------------------------------------
 # Viewer executable
 # ---------------------------------------------------------------------------
-add_executable(fbx_preview
+# WIN32 = GUI subsystem: no console window is created on Windows. The -debug
+# flag attaches/allocates one at runtime (see Platform::enableDebugConsole).
+add_executable(fbx_preview WIN32
     src/main.cpp
     src/GLLoader.cpp
     src/Shader.cpp
@@ -86,6 +101,7 @@ add_executable(fbx_preview
     src/Renderer.cpp
     src/Ui.cpp
     src/Platform.cpp
+    src/Localization.cpp
 )
 
 target_include_directories(fbx_preview PRIVATE
@@ -95,7 +111,9 @@ target_include_directories(fbx_preview PRIVATE
 )
 
 target_compile_definitions(fbx_preview PRIVATE GLFW_INCLUDE_NONE)
-target_link_libraries(fbx_preview PRIVATE glfw glm::glm assimp imgui)
+# i18ncpp.h includes <nlohmann/json.hpp>, but i18ncpp links nlohmann_json
+# PRIVATE, so consumers must request its include directories themselves.
+target_link_libraries(fbx_preview PRIVATE glfw glm::glm assimp imgui i18ncpp nlohmann_json)
 
 if(WIN32)
     target_link_libraries(fbx_preview PRIVATE comdlg32 shell32 ole32 windowscodecs)
@@ -103,8 +121,20 @@ if(WIN32)
 endif()
 
 if(MSVC)
-    target_compile_options(fbx_preview PRIVATE /W4 /utf-8 /MP)
+    # MSVC and clang-cl share the /-style flags; /MP is cl.exe-only.
+    target_compile_options(fbx_preview PRIVATE /W4 /utf-8)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+        target_compile_options(fbx_preview PRIVATE /MP)
+    endif()
     set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT fbx_preview)
 else()
     target_compile_options(fbx_preview PRIVATE -Wall -Wextra)
 endif()
+
+# Ship the JSON languages next to the executable (i18ncpp reads them at startup).
+# On CI these files come from the KAERIS translate job's artifact.
+add_custom_command(TARGET fbx_preview POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/langs $<TARGET_FILE_DIR:fbx_preview>/langs
+    COMMENT "Copying localization JSONs next to the executable"
+    VERBATIM)
