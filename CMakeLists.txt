@@ -49,7 +49,13 @@ set(ASSIMP_BUILD_ASSIMP_TOOLS            OFF CACHE BOOL "" FORCE)
 set(ASSIMP_INSTALL                       OFF CACHE BOOL "" FORCE)
 set(ASSIMP_NO_EXPORT                     ON  CACHE BOOL "" FORCE)
 set(ASSIMP_WARNINGS_AS_ERRORS            OFF CACHE BOOL "" FORCE)
-set(ASSIMP_BUILD_ZLIB                    ON  CACHE BOOL "" FORCE)
+# Assimp's bundled zlib is too old for the macOS 15 SDK (it redefines fdopen as
+# NULL, breaking <stdio.h>); Apple uses the system zlib instead.
+if(APPLE)
+    set(ASSIMP_BUILD_ZLIB                OFF CACHE BOOL "" FORCE)
+else()
+    set(ASSIMP_BUILD_ZLIB                ON  CACHE BOOL "" FORCE)
+endif()
 set(ASSIMP_INJECT_DEBUG_POSTFIX          OFF CACHE BOOL "" FORCE)
 set(ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT OFF CACHE BOOL "" FORCE)
 set(ASSIMP_BUILD_DRACO_STATIC            ON  CACHE BOOL "" FORCE) # Draco-compressed glTF/GLB
