@@ -37,6 +37,9 @@ jobs:
       - name: Locale validator self-test
         run: python tools/check_locales.py --self-test
 
+      - name: Verify generated icon assets
+        run: python tools/make_icon.py --check
+
   # 2) Build stage, phase 1: translation. This is the ONLY place where new
   #    language files are produced. The API key lives in the repository secret
   #    KAERIS (Settings -> Secrets and variables -> Actions).
@@ -124,8 +127,8 @@ jobs:
             os: macos-15
             generator: Ninja
             cmake_args: ""
-            exe: build/fbx_preview
-            langs: build/langs
+            exe: build/fbx_preview.app
+            langs: build/fbx_preview.app/Contents/MacOS/langs
 
     steps:
       - name: Checkout repository

@@ -9,8 +9,12 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <vector>
 
 using fbxp::tr;
 
@@ -48,6 +52,86 @@ std::string humanBytes(uintmax_t b) {
 std::string fileNameOf(const std::string& path) {
     size_t p = path.find_last_of("/\\");
     return p == std::string::npos ? path : path.substr(p + 1);
+}
+
+// ImGui's built-in font and the Windows UI font (Segoe UI) only cover Latin.
+// Without a CJK/Cyrillic font merged into the atlas, every translated string
+// is drawn as '?' (the missing-glyph fallback). These are the system fonts
+// that actually contain the glyphs, in preference order. stb_truetype (used by
+// ImGui) reads TrueType outlines, so CFF/OTF-only faces are avoided.
+std::vector<std::string> unicodeFontCandidates() {
+    std::vector<std::string> out;
+#ifdef _WIN32
+    std::string root = "C:\\Windows\\Fonts\\";
+    if (const char* windir = std::getenv("WINDIR")) {
+        const std::string w = windir;
+        if (std::all_of(w.begin(), w.end(), [](unsigned char ch) { return ch < 0x80; }))
+            root = w + "\\Fonts\\";
+    }
+    for (const char* name : {"msyh.ttc", "msyhl.ttc", "simhei.ttf", "simsun.ttc",
+                             "yugoth.ttc", "meiryo.ttc", "mingliu.ttc",
+                             "arialuni.ttf", "segoeui.ttf"})
+        out.push_back(root + name);
+#elif defined(__APPLE__)
+    for (const char* p : {"/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+                          "/System/Library/Fonts/PingFang.ttc",
+                          "/System/Library/Fonts/STHeiti Light.ttc",
+                          "/System/Library/Fonts/Hiragino Sans GB.ttc",
+                          "/Library/Fonts/Arial Unicode.ttf"})
+        out.push_back(p);
+#else
+    for (const char* p : {"/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+                          "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+                          "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+                          "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                          "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"})
+        out.push_back(p);
+#endif
+    return out;
+}
+
+// Add every codepoint used by a language file, including JSON \uXXXX escapes.
+void addLocaleGlyphs(ImFontGlyphRangesBuilder& builder, const std::string& text) {
+    builder.AddText(text.c_str(), text.c_str() + text.size());
+    for (size_t i = 0; i + 5 < text.size(); ++i) {
+        if (text[i] != '\\' || text[i + 1] != 'u') continue;
+        unsigned cp = 0;
+        bool ok = true;
+        for (int k = 0; k < 4; ++k) {
+            const char ch = text[i + 2 + k];
+            const unsigned d = ch >= '0' && ch <= '9' ? static_cast<unsigned>(ch - '0')
+                             : ch >= 'a' && ch <= 'f' ? static_cast<unsigned>(ch - 'a' + 10)
+                             : ch >= 'A' && ch <= 'F' ? static_cast<unsigned>(ch - 'A' + 10) : 16u;
+            if (d == 16u) { ok = false; break; }
+            cp = cp * 16 + d;
+        }
+        if (ok && cp > 0x20 && cp <= 0xFFFF) builder.AddChar(static_cast<ImWchar>(cp));
+    }
+}
+
+// ImGui builds a static font atlas: only codepoints in the atlas can render.
+// Derive the glyph set from the shipped language packs, plus a safety net of
+// common Chinese characters for user-supplied model/material/file names.
+ImVector<ImWchar> glyphRangesForLocales(ImFontAtlas* atlas) {
+    ImFontGlyphRangesBuilder builder;
+    builder.AddRanges(atlas->GetGlyphRangesDefault());
+    builder.AddRanges(atlas->GetGlyphRangesCyrillic());
+    builder.AddRanges(atlas->GetGlyphRangesChineseSimplifiedCommon());
+
+    std::error_code ec;
+    const std::string dir = fbxp::localizationDir();
+    if (!dir.empty()) {
+        const std::filesystem::path langs = std::filesystem::u8path(dir);
+        for (std::filesystem::directory_iterator it(langs, ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->path().extension() != ".json") continue;
+            std::ifstream in(it->path(), std::ios::binary);
+            const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            addLocaleGlyphs(builder, text);
+        }
+    }
+    ImVector<ImWchar> ranges;
+    builder.BuildRanges(&ranges);
+    return ranges;
 }
 
 void rightAligned(const std::string& text, const ImVec4* color = nullptr) {
@@ -334,6 +418,22 @@ void uiInit(GLFWwindow* window) {
         ImFontConfig cfg;
         cfg.SizePixels = 13.0f * g_scale;
         io.Fonts->AddFontDefault(&cfg);
+    }
+
+    // Merge the glyphs of every non-Latin language into the base font. With
+    // MergeMode ImGui keeps already loaded glyphs, so extra fonts only fill in
+    // what the previous ones lack (e.g. Cyrillic alongside CJK).
+    const ImVector<ImWchar> ranges = glyphRangesForLocales(io.Fonts);
+    if (ranges.Size > 1) {
+        ImFontConfig cfg;
+        cfg.MergeMode = true;
+        cfg.PixelSnapH = true;
+        int merged = 0;
+        for (const std::string& font : unicodeFontCandidates()) {
+            if (merged >= 3) break;
+            if (!std::filesystem::exists(std::filesystem::u8path(font), ec)) continue;
+            if (io.Fonts->AddFontFromFileTTF(font.c_str(), fontSize, &cfg, ranges.Data)) ++merged;
+        }
     }
 
     ImGui_ImplGlfw_InitForOpenGL(window, true); // chains to the callbacks installed before

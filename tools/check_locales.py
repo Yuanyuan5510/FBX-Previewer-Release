@@ -170,7 +170,7 @@ def validate_workflows(root: Path = WORKFLOWS_DIR) -> tuple[list[str], list[str]
     if "needs: translate" not in all_text:
         errors.append("build jobs must declare 'needs: translate'")
     for token in ("secrets.KAERIS", "KAERIS_API_KEY", "kaeris translate",
-                  "--tm kaeris-tm.json",
+                  "--tm kaeris-tm.json", "python tools/make_icon.py --check",
                   "actions/upload-artifact@v4", "actions/download-artifact@v4",
                   "name: locales"):
         if token not in all_text:

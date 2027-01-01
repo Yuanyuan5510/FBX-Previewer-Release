@@ -131,6 +131,26 @@ target_link_libraries(fbx_preview PRIVATE glfw glm::glm assimp imgui i18ncpp nlo
 if(WIN32)
     target_link_libraries(fbx_preview PRIVATE comdlg32 shell32 ole32 windowscodecs)
     target_compile_definitions(fbx_preview PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+
+    # Windows executable icon (.ico resource). configure_file gives rc.exe an
+    # absolute path with forward slashes, independent of its working directory.
+    enable_language(RC)
+    set(FBXPREVIEW_ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/fbx_preview.ico")
+    file(TO_CMAKE_PATH "${FBXPREVIEW_ICON}" FBXPREVIEW_ICON)
+    configure_file(src/app.rc.in "${CMAKE_CURRENT_BINARY_DIR}/fbx_preview.rc" @ONLY)
+    target_sources(fbx_preview PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/fbx_preview.rc")
+endif()
+
+if(APPLE)
+    # A real .app bundle is the only way to get a Dock/Finder icon on macOS.
+    set_target_properties(fbx_preview PROPERTIES
+        MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_GUI_IDENTIFIER "dev.fbxpreview.viewer"
+        MACOSX_BUNDLE_BUNDLE_NAME "FBX Preview"
+        MACOSX_BUNDLE_ICON_FILE "fbx_preview.icns")
+    set(ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/assets/fbx_preview.icns")
+    set_source_files_properties("${ICON_FILE}" PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+    target_sources(fbx_preview PRIVATE "${ICON_FILE}")
 endif()
 
 if(MSVC)

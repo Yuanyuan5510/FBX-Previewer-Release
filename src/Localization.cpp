@@ -1,4 +1,5 @@
 #include "Localization.h"
+#include "PathUtf8.h"
 #include "Platform.h"
 
 // GeTechG/i18ncpp: loads one JSON file per locale, flattens nested objects into
@@ -184,5 +185,7 @@ std::string tr(const char* key, const TrParams& params) {
 
 const std::string& activeLocale() { return g_activeLocale; }
 const std::string& systemLocaleName() { return g_systemLocale; }
+
+std::string localizationDir() { return fbxp::pathToUtf8(findLangsDir()); }
 
 } // namespace fbxp

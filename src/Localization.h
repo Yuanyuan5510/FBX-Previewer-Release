@@ -18,6 +18,10 @@ std::string tr(const char* key, const TrParams& params = {});
 // Locale actually selected by initLocalization ("en" on failure).
 const std::string& activeLocale();
 
+// Directory holding the loaded language packs, UTF-8 (empty when not found).
+// Used by the UI to derive the glyph set actually needed at runtime.
+std::string localizationDir();
+
 // Language reported by the OS, before normalization (diagnostics only).
 const std::string& systemLocaleName();
 

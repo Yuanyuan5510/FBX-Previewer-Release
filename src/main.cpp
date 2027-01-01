@@ -18,6 +18,7 @@
 #include <GLFW/glfw3.h>
 
 #include "Camera.h"
+#include "IconData.h"
 #include "Localization.h"
 #include "Model.h"
 #include "PathUtf8.h"
@@ -25,6 +26,8 @@
 #include "Renderer.h"
 #include "TextureLoader.h"
 #include "Ui.h"
+
+#include <stb_image.h> // implementation lives in TextureLoader.cpp
 
 #include <cstdio>
 #include <filesystem>
@@ -59,6 +62,20 @@ void setTitle(App& app, const std::string& status) {
     std::string title = tr("app.title");
     if (!status.empty()) title += "  -  " + status;
     glfwSetWindowTitle(app.window, title.c_str());
+}
+
+// The icon is embedded as a PNG byte array, so no asset file needs to ship
+// with the executable. On Windows the .ico resource covers the exe/taskbar;
+// glfwSetWindowIcon covers the window itself on Windows and X11 (macOS uses
+// the bundle icon instead).
+void setWindowIcon(GLFWwindow* window) {
+    int w = 0, h = 0, channels = 0;
+    stbi_uc* pixels = stbi_load_from_memory(fbxp::kIconPng, static_cast<int>(fbxp::kIconPngSize),
+                                            &w, &h, &channels, 4);
+    if (!pixels) return;
+    GLFWimage image{w, h, pixels};
+    glfwSetWindowIcon(window, 1, &image);
+    stbi_image_free(pixels);
 }
 
 void frameModel(App& app) { app.camera.frame(app.model.center(), app.model.radius()); }
@@ -253,6 +270,7 @@ int fbxPreviewMain(const std::vector<std::string>& args) {
         glfwTerminate();
         return 1;
     }
+    setWindowIcon(app.window);
     glfwMakeContextCurrent(app.window);
     glfwSwapInterval(1);
 
