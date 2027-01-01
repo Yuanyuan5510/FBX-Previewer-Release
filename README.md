@@ -112,17 +112,21 @@ CMake copies next to the executable (and bundles the same way as `langs/`):
 | `Font/zh/` | `simkai.ttf` (KaiTi) | Simplified Chinese (`zh`, `zh-CN`, …) |
 | `Font/zh-Hant/` | `KatagamiCJKTC-Regular.ttf` | Traditional Chinese (`zh-Hant`, `zh-TW`, `zh-HK`, …) |
 | `Font/ja/` | `KatagamiCJKJP-Regular.ttf` | Japanese (`ja`) |
-| `Font/other/` | `KatagamiText-Regular.ttf` | Every other locale (including `en`) |
+| `Font/other/` | `Inter-VariableFont_opsz,wght.ttf` (SIL OFL, see `Font/other/OFL.txt`) | Every other locale (including `en`, `ru`) |
 
 The Katagami faces are static `wght=400` (Regular) instances of the upstream
 variable fonts: stb_truetype ignores `fvar` axes and would render their default
 instance (`wght=100` Thin), which is barely legible at 15 px. Re-instance with
 `fonttools varLib.instancer <font> wght=400 --update-name-table` if the fonts
-are ever updated.
+are ever updated. Inter's default instance is already Regular (`wght=400`), so
+its variable file is used as shipped. Italic/oblique files in a font folder
+(`Inter-Italic-*.ttf`) are skipped whenever an upright face exists, so they can
+never be picked as the base UI face.
 
 Only fonts inside `Font/` are loaded — system fonts are never scanned for CJK
-coverage. `uiInit()` picks the subfolder from the active locale as the base
-face and merges `Font/other/` into it, so Latin/Cyrillic glyphs always resolve.
+coverage. `uiInit()` uses `Font/other/` as the base face for every locale and
+merges the active locale's subfolder into it, so Latin/Cyrillic always come
+from Inter while CJK glyphs come from the locale face.
 The glyph set is derived from the actual text in `langs/*.json` (including
 `\uXXXX` escapes), plus Cyrillic and the 2,500 most common Chinese characters
 as a safety net for user-supplied model, material and file names. Adding a

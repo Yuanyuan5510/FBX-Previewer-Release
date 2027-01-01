@@ -69,8 +69,9 @@ std::string fileNameOf(const std::string& path) {
 //   Font/ja/       Japanese UI                (active locale ja*)
 //   Font/other/    Latin/Cyrillic UI          (every other locale, incl. en)
 //
-// The font of the active locale forms the base face; Font/other is merged on
-// top so Latin/Cyrillic glyphs always resolve. No system font is scanned for
+// Font/other (Inter) is the Latin/Cyrillic base face for every locale; the
+// active locale's CJK face is merged on top so its glyphs fill the gaps. No
+// system font is scanned for
 // CJK coverage. Only when no bundled face can be loaded at all (Font/ missing
 // or unreadable) does the UI fall back to an English system font, accepting
 // that non-Latin text then renders as '?'. Bundled files are TrueType
@@ -118,6 +119,14 @@ bool isFontFile(const std::filesystem::path& file) {
     return ext == ".ttf" || ext == ".ttc";
 }
 
+// Italic/oblique faces share a folder with the upright one (e.g. Inter ships
+// Inter-VariableFont and Inter-Italic-VariableFont). They must never become
+// the base UI face just because their file name sorts first.
+bool isSlantedFont(const std::string& path) {
+    const std::string l = lowerAscii(path);
+    return l.find("italic") != std::string::npos || l.find("oblique") != std::string::npos;
+}
+
 void appendFontsFromDir(const std::filesystem::path& dir, std::vector<std::string>& out) {
     if (dir.empty()) return;
     std::error_code ec;
@@ -131,15 +140,22 @@ void appendFontsFromDir(const std::filesystem::path& dir, std::vector<std::strin
     out.insert(out.end(), files.begin(), files.end());
 }
 
-// Bundled faces in load order: the active locale's own face first (base), then
-// Font/other to fill in glyphs it lacks. Empty when Font/ is unavailable.
+// Bundled faces in load order: Font/other (Inter: Latin/Cyrillic, also used
+// alone for en/ru/...) is the base face, then the active locale's CJK face is
+// merged on top so it fills in the characters Inter lacks. Empty when Font/
+// is unavailable.
 std::vector<std::string> bundledFontCandidates() {
     std::vector<std::string> out;
     const std::filesystem::path root = findFontDir();
     if (root.empty()) return out;
     const std::string group = bundledFontGroup(fbxp::activeLocale());
-    appendFontsFromDir(root / group, out);
-    if (group != "other") appendFontsFromDir(root / "other", out);
+    appendFontsFromDir(root / "other", out);
+    if (group != "other") appendFontsFromDir(root / group, out);
+    // Keep only upright faces when the folder has at least one.
+    std::vector<std::string> upright;
+    for (const std::string& font : out)
+        if (!isSlantedFont(font)) upright.push_back(font);
+    if (!upright.empty()) out = std::move(upright);
     return out;
 }
 
@@ -501,9 +517,9 @@ void uiInit(GLFWwindow* window) {
     ranges = glyphRangesForLocales(io.Fonts);
     const ImWchar* glyphRanges = ranges.Size > 1 ? ranges.Data : nullptr;
 
-    // Load the bundled Font/ faces only: the active locale's face as base, then
-    // Font/other merged into it. With MergeMode ImGui keeps already loaded
-    // glyphs, so merged faces only fill in what the base lacks.
+    // Load the bundled Font/ faces only: Font/other (Inter) as base, then the
+    // active locale's face merged into it. With MergeMode ImGui keeps already
+    // loaded glyphs, so the merged face only fills in what the base lacks.
     int bundled = 0;
     for (const std::string& font : bundledFontCandidates()) {
         if (bundled >= 2) break;
