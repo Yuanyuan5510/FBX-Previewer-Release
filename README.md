@@ -109,10 +109,16 @@ CMake copies next to the executable (and bundles the same way as `langs/`):
 
 | Folder | Face | Used for |
 |---|---|---|
-| `Font/zh/` | `KatagamiCJKSC[wght].ttf` | Simplified Chinese (`zh`, `zh-CN`, …) |
-| `Font/zh-Hant/` | `KatagamiCJKTC[wght].ttf` | Traditional Chinese (`zh-Hant`, `zh-TW`, `zh-HK`, …) |
-| `Font/ja/` | `KatagamiCJKJP[wght].ttf` | Japanese (`ja`) |
-| `Font/other/` | `KatagamiText[wght].ttf` | Every other locale (including `en`) |
+| `Font/zh/` | `simkai.ttf` (KaiTi) | Simplified Chinese (`zh`, `zh-CN`, …) |
+| `Font/zh-Hant/` | `KatagamiCJKTC-Regular.ttf` | Traditional Chinese (`zh-Hant`, `zh-TW`, `zh-HK`, …) |
+| `Font/ja/` | `KatagamiCJKJP-Regular.ttf` | Japanese (`ja`) |
+| `Font/other/` | `KatagamiText-Regular.ttf` | Every other locale (including `en`) |
+
+The Katagami faces are static `wght=400` (Regular) instances of the upstream
+variable fonts: stb_truetype ignores `fvar` axes and would render their default
+instance (`wght=100` Thin), which is barely legible at 15 px. Re-instance with
+`fonttools varLib.instancer <font> wght=400 --update-name-table` if the fonts
+are ever updated.
 
 Only fonts inside `Font/` are loaded — system fonts are never scanned for CJK
 coverage. `uiInit()` picks the subfolder from the active locale as the base
@@ -121,7 +127,10 @@ The glyph set is derived from the actual text in `langs/*.json` (including
 `\uXXXX` escapes), plus Cyrillic and the 2,500 most common Chinese characters
 as a safety net for user-supplied model, material and file names. Adding a
 language never requires a C++ change here — the new pack's characters are
-picked up automatically at startup.
+picked up automatically at startup. The range array is kept in static storage
+because ImGui only stores the pointer and reads it when the atlas is built on
+the first frame; a local array there caused missing ASCII glyphs and
+occasional startup crashes.
 
 If no bundled face can be loaded at all (for example `Font/` was not deployed
 next to the executable), the UI falls back to the English system font

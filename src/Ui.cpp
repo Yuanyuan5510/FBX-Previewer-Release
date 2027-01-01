@@ -491,7 +491,14 @@ void uiInit(GLFWwindow* window) {
     // Glyph set: every codepoint used by the shipped language packs, plus
     // Cyrillic and common Chinese characters as a safety net for user-supplied
     // model/material/file names. Applied only to the bundled faces.
-    const ImVector<ImWchar> ranges = glyphRangesForLocales(io.Fonts);
+    //
+    // ImGui does NOT copy the range array: ImFontConfig only stores the
+    // pointer and reads it when the atlas is built (first frame, after uiInit
+    // has returned). Keeping it in a local ImVector freed the buffer early,
+    // so the atlas read heap garbage - random missing glyphs ('?'/tofu) and
+    // occasional startup crashes. Static storage keeps it alive for good.
+    static ImVector<ImWchar> ranges;
+    ranges = glyphRangesForLocales(io.Fonts);
     const ImWchar* glyphRanges = ranges.Size > 1 ? ranges.Data : nullptr;
 
     // Load the bundled Font/ faces only: the active locale's face as base, then
