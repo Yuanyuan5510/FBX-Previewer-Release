@@ -104,7 +104,7 @@ translate step is needed:
 | Stage | What happens |
 |---|---|
 | `check` | Static Python checks: key sets, `tr()` parameters, locale JSONs, workflow structure, validator self-test. No compiler, no secrets. |
-| `translate` | `needs: check`. Installs the [KAERIS](https://kaeris.dev/docs/cli) CLI and runs `kaeris translate langs/en.json --langs zh,zh-Hant,ja,de,fr,es,ru --out langs`; API key from the repository secret **`KAERIS`** via `KAERIS_API_KEY`. Then `kaeris check` (offline QA) and the project validator run. Generated `langs/*.json` are uploaded as the **`locales` artifact**. |
+| `translate` | `needs: check`. Installs the [KAERIS](https://kaeris.dev/docs/cli) CLI and runs `kaeris translate langs/en.json --langs zh,zh-Hant,ja,de,fr,es,ru --out langs`; API key from the repository secret **`KAERIS`** via `KAERIS_API_KEY`. `--tm kaeris-tm.json` keeps KAERIS's translation memory at the repo root, so `langs/` holds only language packs (`kaeris-tm.json` is ignored by the validator anyway). Then `kaeris check` (offline QA) and the project validator run. Generated `langs/*.json` are uploaded as the **`locales` artifact**. |
 | `build` | `needs: translate`. Downloads the `locales` artifact into `langs/` and builds the matrix: Windows (MSVC, clang-cl), Ubuntu (GCC, Clang), macOS (AppleClang). Artifacts contain the executable plus `langs/`. |
 
 The secret is set under *Settings → Secrets and variables → Actions → New

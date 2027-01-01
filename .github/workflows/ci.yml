@@ -67,6 +67,7 @@ jobs:
             --keep 'FBX,fbx_preview,ImGui,GLTF,PBR,UV' \
             --context 'a desktop 3D model viewer with polygon statistics and material inspection' \
             --tone neutral \
+            --tm kaeris-tm.json \
             --receipt kaeris-receipt.json
 
       - name: KAERIS QA check (offline, no key)

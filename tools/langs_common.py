@@ -29,14 +29,21 @@ BASE_LOCALE = "en"
 BASE_FILE = "en.json"
 LOCALE_GLOB = "*.json"
 
-# Strings containing these markers are format strings (placeholders, printf
-# tokens, newlines, Dear ImGui "###" widget ids). KAERIS keeps them intact;
-# they are reported separately by the validator.
+# Strings containing these markers are format strings (placeholders,
+# newlines, Dear ImGui "###" widget ids). KAERIS keeps them intact; they are
+# counted separately by the validator.
 FORMAT_MARKERS = ("{", "%", "\n", "###")
 
 KEY_RE = re.compile(r'"(app\.[A-Za-z0-9_.]+)"')
+# The only tokens fbxp::tr() substitutes. Do NOT add printf-style matching:
+# app.ui.quadShare contains a literal "%" followed by a translated word, which
+# is not a format specifier and varies with word order/capitalisation.
 PLACEHOLDER_RE = re.compile(r"\{([A-Za-z0-9_]+)\}")
-PRINTF_RE = re.compile(r"%(?:[-+ #0]*)(?:\d+|\*)?(?:\.\d+)?[a-zA-Z%]")
+
+# Locale codes look like "en", "zh", "zh-Hant", "pt-BR". Anything else in
+# langs/ (KAERIS's kaeris-tm.json, verify.json, editor backups) is not a pack.
+LOCALE_STEM_RE = re.compile(r"^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$")
+IGNORED_LOCALE_FILES = {"kaeris-tm.json", "kaeris-receipt.json", "verify.json"}
 
 
 def is_format_string(value: str) -> bool:
@@ -44,8 +51,23 @@ def is_format_string(value: str) -> bool:
 
 
 def placeholders(value: str) -> set[str]:
-    """Return the set of {name} and printf tokens used by a string."""
-    return set(PLACEHOLDER_RE.findall(value)) | set(PRINTF_RE.findall(value))
+    """Return the set of {name} tokens used by a string."""
+    return set(PLACEHOLDER_RE.findall(value))
+
+
+def is_locale_path(path: Path) -> bool:
+    """True for files that i18ncpp would load as a language pack."""
+    if path.name in IGNORED_LOCALE_FILES or path.name.startswith((".", "_")):
+        return False
+    return bool(LOCALE_STEM_RE.match(path.stem))
+
+
+def locale_paths(langs_dir: Path | None = None) -> list[Path]:
+    """Sorted ``langs/<locale>.json`` files, skipping service files."""
+    directory = langs_dir or LANGS_DIR
+    if not directory.is_dir():
+        return []
+    return sorted(p for p in directory.glob(LOCALE_GLOB) if is_locale_path(p))
 
 
 def flatten(root: dict) -> dict[str, str]:
@@ -108,9 +130,7 @@ def write_locale(path: Path, flat: dict[str, str]) -> None:
 
 def locale_files() -> list[tuple[str, Path]]:
     """Return (locale, path) for every ``langs/<locale>.json`` on disk."""
-    if not LANGS_DIR.is_dir():
-        return []
-    return [(p.stem, p) for p in sorted(LANGS_DIR.glob(LOCALE_GLOB))]
+    return [(p.stem, p) for p in locale_paths()]
 
 
 def source_keys() -> dict[str, list[str]]:

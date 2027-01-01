@@ -28,6 +28,7 @@ from langs_common import (
     WORKFLOWS_DIR,
     base_flat,
     is_format_string,
+    locale_paths,
     placeholders,
     read_locale,
     source_keys,
@@ -44,7 +45,9 @@ def validate_locales(langs_dir: Path = LANGS_DIR, base: dict[str, str] | None = 
         base = read_locale(langs_dir / BASE_FILE)
     base_keys = set(base)
 
-    paths = sorted(langs_dir.glob("*.json"))
+    # KAERIS writes its translation memory next to the source (langs/kaeris-tm.json);
+    # only files named like a locale code are language packs.
+    paths = locale_paths(langs_dir)
     if not paths:
         return [f"no locale files found under {langs_dir}"], warnings
 
@@ -167,6 +170,7 @@ def validate_workflows(root: Path = WORKFLOWS_DIR) -> tuple[list[str], list[str]
     if "needs: translate" not in all_text:
         errors.append("build jobs must declare 'needs: translate'")
     for token in ("secrets.KAERIS", "KAERIS_API_KEY", "kaeris translate",
+                  "--tm kaeris-tm.json",
                   "actions/upload-artifact@v4", "actions/download-artifact@v4",
                   "name: locales"):
         if token not in all_text:
@@ -180,8 +184,11 @@ def validate_workflows(root: Path = WORKFLOWS_DIR) -> tuple[list[str], list[str]
 
 def self_test() -> int:
     failures: list[str] = []
+    ran = 0
 
     def check(cond: bool, label: str) -> None:
+        nonlocal ran
+        ran += 1
         if not cond:
             failures.append(label)
 
@@ -221,6 +228,23 @@ def self_test() -> int:
 
         errors, _ = validate_locales(root, base=en, used=set(en) | {"app.extra.key"})
         check(any("no such key" in e for e in errors), "detect source key without JSON entry")
+        (root / "ja.json").unlink()
+
+        # KAERIS writes kaeris-tm.json next to the source; it is not a language pack.
+        (root / "kaeris-tm.json").write_text('{"version": 1, "entries": {}}\n', encoding="utf-8")
+        errors, _ = validate_locales(root, base=en, used=set(en))
+        check(not errors, f"ignore KAERIS translation-memory file: {errors}")
+        (root / "kaeris-tm.json").unlink()
+
+        # A literal "%" is not a format specifier and must be translatable.
+        pct_en = dict(en, **{"app.ui.quadShare": "{quads}% quads  {tris}% tris"})
+        write_locale(root / BASE_FILE, pct_en)
+        write_locale(root / "fr.json", dict(pct_en, **{"app.ui.quadShare": "{quads}% Quads  {tris}% Tri"}))
+        (root / "de.json").unlink()
+        errors, _ = validate_locales(root, base=pct_en, used=set(pct_en))
+        check(not errors, f"literal percent sign must not look like a placeholder: {errors}")
+        write_locale(root / BASE_FILE, en)
+        (root / "fr.json").unlink()
 
         src = Path(tmp) / "src"
         src.mkdir()
@@ -236,7 +260,7 @@ def self_test() -> int:
         for f in failures:
             print(f"FAIL: {f}")
         return 1
-    print("OK: locale validator self-test (8 checks)")
+    print(f"OK: locale validator self-test ({ran} checks)")
     return 0
 
 
