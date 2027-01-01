@@ -27,8 +27,6 @@
 #include "TextureLoader.h"
 #include "Ui.h"
 
-#include <stb_image.h> // implementation lives in TextureLoader.cpp
-
 #include <cstdio>
 #include <filesystem>
 #include <string>
@@ -69,13 +67,16 @@ void setTitle(App& app, const std::string& status) {
 // glfwSetWindowIcon covers the window itself on Windows and X11 (macOS uses
 // the bundle icon instead).
 void setWindowIcon(GLFWwindow* window) {
-    int w = 0, h = 0, channels = 0;
-    stbi_uc* pixels = stbi_load_from_memory(fbxp::kIconPng, static_cast<int>(fbxp::kIconPngSize),
-                                            &w, &h, &channels, 4);
-    if (!pixels) return;
-    GLFWimage image{w, h, pixels};
-    glfwSetWindowIcon(window, 1, &image);
-    stbi_image_free(pixels);
+#ifdef __APPLE__
+    (void)window; // macOS uses the .app bundle icon; GLFW has no per-window icon
+#else
+    // stb_image's symbols are private to TextureLoader.cpp (STB_IMAGE_STATIC),
+    // so decode through the existing image loader rather than including stb.
+    DecodedImage icon = decodeImageMemory(fbxp::kIconPng, fbxp::kIconPngSize);
+    if (!icon.ok) return;
+    GLFWimage image{icon.width, icon.height, icon.rgba.data()};
+    glfwSetWindowIcon(window, 1, &image); // GLFW copies the pixels before returning
+#endif
 }
 
 void frameModel(App& app) { app.camera.frame(app.model.center(), app.model.radius()); }
