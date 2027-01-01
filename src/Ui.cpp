@@ -1,6 +1,8 @@
 #include "Ui.h"
 #include "GL.h"
 #include "Localization.h"
+#include "PathUtf8.h"
+#include "Platform.h"
 
 #include <GLFW/glfw3.h>
 #include <imgui.h>
@@ -8,6 +10,7 @@
 #include <imgui_impl_opengl3.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -54,12 +57,95 @@ std::string fileNameOf(const std::string& path) {
     return p == std::string::npos ? path : path.substr(p + 1);
 }
 
-// ImGui's built-in font and the Windows UI font (Segoe UI) only cover Latin.
-// Without a CJK/Cyrillic font merged into the atlas, every translated string
-// is drawn as '?' (the missing-glyph fallback). These are the system fonts
-// that actually contain the glyphs, in preference order. stb_truetype (used by
-// ImGui) reads TrueType outlines, so CFF/OTF-only faces are avoided.
-std::vector<std::string> unicodeFontCandidates() {
+// ---------------------------------------------------------------------------
+// Fonts
+// ---------------------------------------------------------------------------
+// ImGui's default font only covers Latin, so translated CJK/Cyrillic strings
+// would be drawn as '?'. The viewer therefore ships its own faces in Font/
+// (copied next to the executable at build time) and loads ONLY those:
+//
+//   Font/zh/       Simplified Chinese UI      (active locale zh*, zh-CN, ...)
+//   Font/zh-Hant/  Traditional Chinese UI     (active locale zh-Hant, zh-TW, ...)
+//   Font/ja/       Japanese UI                (active locale ja*)
+//   Font/other/    Latin/Cyrillic UI          (every other locale, incl. en)
+//
+// The font of the active locale forms the base face; Font/other is merged on
+// top so Latin/Cyrillic glyphs always resolve. No system font is scanned for
+// CJK coverage. Only when no bundled face can be loaded at all (Font/ missing
+// or unreadable) does the UI fall back to an English system font, accepting
+// that non-Latin text then renders as '?'. Bundled files are TrueType
+// outlines (.ttf/.ttc); stb_truetype cannot parse CFF-only .otf faces.
+
+std::filesystem::path findFontDir() {
+    std::vector<std::filesystem::path> bases;
+    const std::filesystem::path exe = std::filesystem::u8path(executableDir());
+    if (!exe.empty()) {
+        bases.push_back(exe);                                         // <exe>/Font (CI / installed)
+        bases.push_back(exe.parent_path() / "share" / "fbx_preview"); // Unix prefix installs
+        bases.push_back(exe.parent_path());                           // one level up
+    }
+    bases.push_back(std::filesystem::current_path());
+    bases.push_back(std::filesystem::current_path() / "..");
+    std::error_code ec;
+    for (const std::filesystem::path& base : bases) {
+        const std::filesystem::path dir = base / "Font";
+        if (std::filesystem::is_directory(dir, ec)) return dir;
+    }
+    return {};
+}
+
+std::string lowerAscii(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+// Map a locale code ("zh-CN", "zh-Hant", "ja", "ru", "en", ...) to a Font/
+// subfolder. Anything without a dedicated face uses "other".
+std::string bundledFontGroup(const std::string& locale) {
+    const std::string l = lowerAscii(locale);
+    if (l == "zh" || l.rfind("zh-", 0) == 0) {
+        if (l.find("hant") != std::string::npos || l.find("-tw") != std::string::npos ||
+            l.find("-hk") != std::string::npos || l.find("-mo") != std::string::npos)
+            return "zh-Hant";
+        return "zh";
+    }
+    if (l == "ja" || l.rfind("ja-", 0) == 0) return "ja";
+    return "other";
+}
+
+bool isFontFile(const std::filesystem::path& file) {
+    const std::string ext = lowerAscii(fbxp::pathToUtf8(file.extension()));
+    return ext == ".ttf" || ext == ".ttc";
+}
+
+void appendFontsFromDir(const std::filesystem::path& dir, std::vector<std::string>& out) {
+    if (dir.empty()) return;
+    std::error_code ec;
+    if (!std::filesystem::is_directory(dir, ec)) return;
+    std::vector<std::string> files;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->is_regular_file(ec) && isFontFile(it->path()))
+            files.push_back(fbxp::pathToUtf8(it->path()));
+    }
+    std::sort(files.begin(), files.end());
+    out.insert(out.end(), files.begin(), files.end());
+}
+
+// Bundled faces in load order: the active locale's own face first (base), then
+// Font/other to fill in glyphs it lacks. Empty when Font/ is unavailable.
+std::vector<std::string> bundledFontCandidates() {
+    std::vector<std::string> out;
+    const std::filesystem::path root = findFontDir();
+    if (root.empty()) return out;
+    const std::string group = bundledFontGroup(fbxp::activeLocale());
+    appendFontsFromDir(root / group, out);
+    if (group != "other") appendFontsFromDir(root / "other", out);
+    return out;
+}
+
+// Last-resort Latin-only system font, used only when no bundled font loads.
+// "English system font" means the OS default Latin UI face (%WINDIR%\Fonts\segoeui.ttf).
+std::vector<std::string> englishSystemFontCandidates() {
     std::vector<std::string> out;
 #ifdef _WIN32
     std::string root = "C:\\Windows\\Fonts\\";
@@ -68,24 +154,14 @@ std::vector<std::string> unicodeFontCandidates() {
         if (std::all_of(w.begin(), w.end(), [](unsigned char ch) { return ch < 0x80; }))
             root = w + "\\Fonts\\";
     }
-    for (const char* name : {"msyh.ttc", "msyhl.ttc", "simhei.ttf", "simsun.ttc",
-                             "yugoth.ttc", "meiryo.ttc", "mingliu.ttc",
-                             "arialuni.ttf", "segoeui.ttf"})
-        out.push_back(root + name);
+    out.push_back(root + "segoeui.ttf");
+    out.push_back(root + "arial.ttf");
 #elif defined(__APPLE__)
-    for (const char* p : {"/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-                          "/System/Library/Fonts/PingFang.ttc",
-                          "/System/Library/Fonts/STHeiti Light.ttc",
-                          "/System/Library/Fonts/Hiragino Sans GB.ttc",
-                          "/Library/Fonts/Arial Unicode.ttf"})
-        out.push_back(p);
+    out.push_back("/System/Library/Fonts/Supplemental/Arial.ttf");
+    out.push_back("/System/Library/Fonts/Helvetica.ttc");
 #else
-    for (const char* p : {"/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
-                          "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
-                          "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-                          "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-                          "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"})
-        out.push_back(p);
+    out.push_back("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
+    out.push_back("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf");
 #endif
     return out;
 }
@@ -411,28 +487,38 @@ void uiInit(GLFWwindow* window) {
 
     const float fontSize = 15.0f * g_scale;
     std::error_code ec;
-    const char* segoe = "C:\\Windows\\Fonts\\segoeui.ttf";
-    if (std::filesystem::exists(segoe, ec)) {
-        io.Fonts->AddFontFromFileTTF(segoe, fontSize);
-    } else {
+
+    // Glyph set: every codepoint used by the shipped language packs, plus
+    // Cyrillic and common Chinese characters as a safety net for user-supplied
+    // model/material/file names. Applied only to the bundled faces.
+    const ImVector<ImWchar> ranges = glyphRangesForLocales(io.Fonts);
+    const ImWchar* glyphRanges = ranges.Size > 1 ? ranges.Data : nullptr;
+
+    // Load the bundled Font/ faces only: the active locale's face as base, then
+    // Font/other merged into it. With MergeMode ImGui keeps already loaded
+    // glyphs, so merged faces only fill in what the base lacks.
+    int bundled = 0;
+    for (const std::string& font : bundledFontCandidates()) {
+        if (bundled >= 2) break;
         ImFontConfig cfg;
-        cfg.SizePixels = 13.0f * g_scale;
-        io.Fonts->AddFontDefault(&cfg);
+        if (bundled > 0) {
+            cfg.MergeMode = true;
+            cfg.PixelSnapH = true;
+        }
+        if (io.Fonts->AddFontFromFileTTF(font.c_str(), fontSize, &cfg, glyphRanges)) ++bundled;
     }
 
-    // Merge the glyphs of every non-Latin language into the base font. With
-    // MergeMode ImGui keeps already loaded glyphs, so extra fonts only fill in
-    // what the previous ones lack (e.g. Cyrillic alongside CJK).
-    const ImVector<ImWchar> ranges = glyphRangesForLocales(io.Fonts);
-    if (ranges.Size > 1) {
-        ImFontConfig cfg;
-        cfg.MergeMode = true;
-        cfg.PixelSnapH = true;
-        int merged = 0;
-        for (const std::string& font : unicodeFontCandidates()) {
-            if (merged >= 3) break;
+    if (bundled == 0) {
+        // No bundled face could be loaded (Font/ missing or corrupt): fall back
+        // to the English system font, Latin glyphs only.
+        for (const std::string& font : englishSystemFontCandidates()) {
             if (!std::filesystem::exists(std::filesystem::u8path(font), ec)) continue;
-            if (io.Fonts->AddFontFromFileTTF(font.c_str(), fontSize, &cfg, ranges.Data)) ++merged;
+            if (io.Fonts->AddFontFromFileTTF(font.c_str(), fontSize)) break;
+        }
+        if (io.Fonts->Fonts.empty()) {
+            ImFontConfig cfg;
+            cfg.SizePixels = 13.0f * g_scale;
+            io.Fonts->AddFontDefault(&cfg);
         }
     }
 

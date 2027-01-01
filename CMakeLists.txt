@@ -171,3 +171,13 @@ add_custom_command(TARGET fbx_preview POST_BUILD
             ${CMAKE_CURRENT_SOURCE_DIR}/langs $<TARGET_FILE_DIR:fbx_preview>/langs
     COMMENT "Copying localization JSONs next to the executable"
     VERBATIM)
+
+# Ship the bundled UI fonts (Font/) next to the executable: the viewer loads
+# only these faces and falls back to the English system font if they are missing.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Font")
+    add_custom_command(TARGET fbx_preview POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${CMAKE_CURRENT_SOURCE_DIR}/Font" "$<TARGET_FILE_DIR:fbx_preview>/Font"
+        COMMENT "Copying bundled fonts next to the executable"
+        VERBATIM)
+endif()
