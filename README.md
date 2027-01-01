@@ -1,7 +1,43 @@
-# FBX Preview
+<p align="center">
+  <img src="assets/fbx_preview.png" width="128" height="128" alt="FBX Preview icon">
+</p>
 
-A small, fast 3D model viewer for a strict, honest glimpse at an asset —
-written in C++20 / OpenGL 3.3.
+<h1 align="center">FBX Preview</h1>
+
+<p align="center">
+  A small, fast 3D model viewer for a strict, honest glimpse at an asset —<br>
+  written in C++20 / OpenGL 3.3.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Yuanyuan5510/FBX-Previewer-Release/releases/latest">
+    <img src="https://img.shields.io/badge/Download-latest_release-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Download the latest release">
+  </a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white" alt="C++20">
+  <img src="https://img.shields.io/badge/OpenGL-3.3-5586A4?logo=opengl&logoColor=white" alt="OpenGL 3.3">
+  <img src="https://img.shields.io/badge/CMake-3.24%2B-064F8C?logo=cmake&logoColor=white" alt="CMake 3.24+">
+  <img src="https://img.shields.io/badge/GLFW-3.4-000000" alt="GLFW 3.4">
+  <img src="https://img.shields.io/badge/GLM-1.0-000000" alt="GLM 1.0">
+  <img src="https://img.shields.io/badge/Assimp-5.4-000000" alt="Assimp 5.4">
+  <img src="https://img.shields.io/badge/Dear%20ImGui-1.91-000000" alt="Dear ImGui 1.91">
+  <img src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white" alt="GitHub Actions">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Windows-x64-0078D6?logo=windows11&logoColor=white" alt="Windows x64">
+  <img src="https://img.shields.io/badge/Linux-x86__64-FCC624?logo=linux&logoColor=black" alt="Linux x86-64">
+  <img src="https://img.shields.io/badge/macOS-arm64-000000?logo=apple&logoColor=white" alt="macOS arm64">
+  <a href="LICENSE.md"><img src="https://img.shields.io/badge/License-GPLv3-3DA639?logo=gplv3&logoColor=white" alt="GPLv3"></a>
+</p>
+
+## Screenshots
+
+| Simplified Chinese (`-lang zh`) | Russian (`-lang ru`) |
+|:---:|:---:|
+| <img src="assets/desktop-zh.png" alt="FBX Preview with the Simplified Chinese UI" width="640"> | <img src="assets/desktop-ru.png" alt="FBX Preview with the Russian UI" width="640"> |
 
 ## Formats
 
