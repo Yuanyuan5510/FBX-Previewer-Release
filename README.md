@@ -46,7 +46,10 @@ Requires CMake ≥ 3.24 and a C++20 compiler. MSVC, clang-cl, GCC, Clang and
 AppleClang are supported; the CI matrix builds all of them.
 All dependencies (GLFW, GLM, Assimp, Dear ImGui,
 [GeTechG/i18ncpp](https://github.com/GeTechG/i18ncpp)) are fetched on first
-configure; i18ncpp also pulls its `nlohmann/json` submodule.
+configure; i18ncpp also pulls its `nlohmann/json` submodule
+(`thirdparty/json`). On Linux GLFW is built with the X11 backend only
+(`GLFW_BUILD_WAYLAND OFF`, so no `wayland-scanner` is needed); it also runs on
+Wayland desktops through XWayland.
 
 ```powershell
 cmake -S . -B build

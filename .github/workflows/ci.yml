@@ -121,7 +121,7 @@ jobs:
             exe: build/fbx_preview
             langs: build/langs
           - name: macos-appleclang
-            os: macos-14
+            os: macos-15
             generator: Ninja
             cmake_args: ""
             exe: build/fbx_preview
@@ -143,8 +143,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build clang \
-            libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libgl1-mesa-dev libudev-dev
+            libx11-dev libxext-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev libgl1-mesa-dev libudev-dev
 
       - name: Install macOS build dependencies
         if: runner.os == 'macOS'

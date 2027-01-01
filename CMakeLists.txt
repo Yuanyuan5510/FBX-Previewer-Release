@@ -18,6 +18,11 @@ set(GLFW_BUILD_DOCS     OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS    OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(GLFW_INSTALL        OFF CACHE BOOL "" FORCE)
+# GLFW 3.4 enables Wayland by default on Linux and then hard-requires
+# wayland-scanner + wayland/xkbcommon dev packages. Build the X11 backend only:
+# it works through XWayland on Wayland desktops and needs fewer CI packages.
+set(GLFW_BUILD_WAYLAND  OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_X11      ON  CACHE BOOL "" FORCE)
 FetchContent_Declare(glfw
     URL https://github.com/glfw/glfw/archive/refs/tags/3.4.tar.gz
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
@@ -67,7 +72,9 @@ FetchContent_Declare(imgui
 FetchContent_Declare(i18ncpp
     GIT_REPOSITORY https://github.com/GeTechG/i18ncpp.git
     GIT_TAG c2a1722b84eee113d995e44f9f5576ca232e87d4 # master @ 2026-04-13, v0.4.2
-    GIT_SUBMODULES json)
+    # Path (not the submodule name) as it appears in .gitmodules:
+    # [submodule "json"] path = thirdparty/json
+    GIT_SUBMODULES thirdparty/json)
 
 if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     add_compile_options(/MP) # cl.exe only; clang-cl does not understand /MP
