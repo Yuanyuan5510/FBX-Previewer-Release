@@ -165,7 +165,7 @@ translate step is needed:
 |---|---|
 | `check` | Static Python checks: key sets, `tr()` parameters, locale JSONs, workflow structure, validator self-test, and icon asset sync. No compiler, no secrets. |
 | `translate` | `needs: check`. Installs the [KAERIS](https://kaeris.dev/docs/cli) CLI and runs `kaeris translate langs/en.json --langs zh,zh-Hant,ja,de,fr,es,ru --out langs`; API key from the repository secret **`KAERIS`** via `KAERIS_API_KEY`. `--tm kaeris-tm.json` keeps KAERIS's translation memory at the repo root, so `langs/` holds only language packs (`kaeris-tm.json` is ignored by the validator anyway). Then `kaeris check` (offline QA) and the project validator run. Generated `langs/*.json` are uploaded as the **`locales` artifact**. |
-| `build` | `needs: translate`. Downloads the `locales` artifact into `langs/` and builds the matrix: Windows (MSVC, clang-cl), Ubuntu (GCC, Clang), macOS (AppleClang). Artifacts contain the executable plus `langs/`. |
+| `build` | `needs: translate`. Downloads the `locales` artifact into `langs/` and builds the matrix: Windows (MSVC, clang-cl), Ubuntu (GCC, Clang), macOS (AppleClang). Artifacts contain the executable plus `langs/` and `Font/`. |
 
 The secret is set under *Settings → Secrets and variables → Actions → New
 repository secret*, name `KAERIS`. It is never written to disk or logged; the
@@ -179,7 +179,7 @@ uses `--keep` for brand/technical terms and `--context`/`--tone` for consistent
 wording; `--receipt` records the run's character counts.
 
 Two artifacts are produced: `locales` (the generated language files, consumed by
-the build job) and `FBXPreview-<matrix.name>` (executable + `langs/`) for each
+the build job) and `FBXPreview-<matrix.name>` (executable + `langs/` + `Font/`) for each
 matrix entry. The `check` job also asserts that the workflow keeps the
 `check → translate → artifact → build` hand-off intact.
 

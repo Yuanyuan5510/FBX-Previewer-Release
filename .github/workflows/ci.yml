@@ -104,12 +104,14 @@ jobs:
             cmake_args: -A x64
             exe: build/Release/fbx_preview.exe
             langs: build/Release/langs
+            font: build/Release/Font
           - name: windows-clang-cl
             os: windows-2022
             generator: Visual Studio 17 2022
             cmake_args: -A x64 -T ClangCL
             exe: build/Release/fbx_preview.exe
             langs: build/Release/langs
+            font: build/Release/Font
             experimental: true
           - name: ubuntu-gcc
             os: ubuntu-22.04
@@ -117,18 +119,21 @@ jobs:
             cmake_args: -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
             exe: build/fbx_preview
             langs: build/langs
+            font: build/Font
           - name: ubuntu-clang
             os: ubuntu-22.04
             generator: Ninja
             cmake_args: -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
             exe: build/fbx_preview
             langs: build/langs
+            font: build/Font
           - name: macos-appleclang
             os: macos-15
             generator: Ninja
             cmake_args: ""
             exe: build/fbx_preview.app
             langs: build/fbx_preview.app/Contents/MacOS/langs
+            font: build/fbx_preview.app/Contents/MacOS/Font
 
     steps:
       - name: Checkout repository
@@ -161,10 +166,11 @@ jobs:
       - name: Build Release
         run: cmake --build build --config Release --parallel 4
 
-      - name: Upload executable and languages
+      - name: Upload executable, languages and fonts
         uses: actions/upload-artifact@v4
         with:
           name: FBXPreview-${{ matrix.name }}
           path: |
             ${{ matrix.exe }}
             ${{ matrix.langs }}
+            ${{ matrix.font }}
